@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>漢字拼寫小遊戲 — 北京語音表</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-main: #ffffff;
+      --bg-subtle: #f8fafc;
+      --ink-main: #0f172a;
+      --ink-muted: #64748b;
+      --line-soft: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-main);
+      color: var(--ink-main);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    /* 確保所有按掣在手機 iOS / Android 上可穩定點按且不被誤選文字 */
+    button,
+    [role="button"] {
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      pointer-events: auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .pinyin-input {
+      font-size: 18px;
+      line-height: 1.4;
+      touch-action: manipulation;
+    }
+
+    /* 選中聲調按掣時的視覺狀態 */
+    .tone-btn.is-selected {
+      background-color: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+    }
+
+    /* 語音播放脈動提示 */
+    .audio-playing {
+      border-color: #0f172a !important;
+      background-color: #f1f5f9 !important;
+    }
+
+    @keyframes popFeedback {
+      0% {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .feedback-pop {
+      animation: popFeedback 0.18s ease-out forwards;
+    }
+
+    /* 平板橫倒寬屏版面優化 */
+    @media (min-width: 768px) and (orientation: landscape) {
+      .game-stage {
+        display: grid;
+        grid-template-columns: 0.92fr 1.08fr;
+        align-items: center;
+        gap: 18px;
+        padding: 16px 22px;
+      }
+
+      .question-pane {
+        border-right: 1px solid var(--line-soft);
+        padding-right: 20px;
+      }
+    }
+  </style>
+</head>
+<body class="bg-white text-slate-900 min-h-dvh flex flex-col">
+  <div class="w-full max-w-4xl mx-auto flex-1 flex flex-col justify-between px-3 sm:px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))] gap-2">
+    <!-- 頂部狀態列：題數、倒數計時與重新開始 -->
+    <header class="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 shadow-2xs relative z-10">
+      <div class="flex items-center gap-3 sm:gap-4 flex-wrap">
+        <div class="text-xs sm:text-sm font-bold text-slate-900 tabular-nums" id="questionCounter">
+          第 1 / 50 題
+        </div>
+        <div class="text-xs sm:text-sm font-bold text-slate-800 tabular-nums" id="timerDisplay">
+          05:00
+        </div>
+        <span class="hidden sm:inline-block text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+          北京語音表（一・二・三）
+        </span>
+      </div>
+
+      <button
+        type="button"
+        id="restartTopBtn"
+        class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 text-xs font-semibold text-slate-700 transition cursor-pointer"
+      >
+        重新開始
+      </button>
+    </header>
+
+    <!-- 進度條 -->
+    <div class="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+      <div
+        id="progressBar"
+        class="h-full bg-slate-900 rounded-full transition-all duration-300"
+        style="width: 2%;"
+      ></div>
+    </div>
+
+    <!-- 主遊戲區 -->
+    <main id="gameView" class="flex-1 flex flex-col justify-center relative z-10">
+      <section class="game-stage bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 flex flex-col gap-2.5 shadow-2xs">
+        <!-- 左／上：目標漢字與表源標籤 -->
+        <div class="question-pane flex flex-col items-center justify-center text-center py-0.5">
+          <div class="flex items-center gap-1.5 flex-wrap justify-center mb-1">
+            <span id="tableBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+              北京語音表（一）
+            </span>
+            <span id="groupBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200">
+              開口韻母 (a)
+            </span>
+          </div>
+
+          <p class="text-[11px] text-slate-500">請聽讀音或看漢字，拼出完整拼音與聲調（ü 可輸入 v 或 u）</p>
+
+          <div
+            id="targetHanzi"
+            class="text-5xl sm:text-6xl font-bold text-slate-900 leading-none my-1.5 select-all"
+          >
+            啊
+          </div>
+
+          <!-- 聲母／韻母提示顯示框 -->
+          <div
+            id="hintDisplay"
+            class="hidden w-full max-w-md mt-0.5 rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 text-xs text-slate-800 text-left space-y-0.5"
+          ></div>
+        </div>
+
+        <!-- 右／下：輸入框與 4 個聲調按掣 -->
+        <div class="answer-pane flex flex-col justify-center gap-2 w-full max-w-md mx-auto">
+          <div>
+            <label for="pinyinInput" class="block text-xs font-semibold text-slate-700 mb-1">
+              拼音輸入（需包含聲調，例如 <span class="font-mono text-slate-900">bā</span> 或 <span class="font-mono text-slate-900">ba1</span>）
+            </label>
+            <div class="relative flex items-center">
+              <input
+                type="text"
+                id="pinyinInput"
+                class="pinyin-input w-full rounded-xl border border-slate-300 bg-white focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 px-3 py-2 pr-14 font-medium text-slate-900 placeholder:text-slate-400 outline-none transition"
+                placeholder="輸入拼音後按聲調或提交"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                inputmode="text"
+              />
+              <button
+                type="button"
+                id="clearInputBtn"
+                class="absolute right-2 px-2 py-1 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+              >
+                清除
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 個聲調按掣：點按直接套用聲調至輸入框對應母音 -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-2 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-semibold text-slate-700">4 個聲調按掣（點按套用聲調至母音）</span>
+              <span id="activeToneLabel" class="text-slate-500 font-medium">未選聲調</span>
+            </div>
+
+            <div id="toneButtonsGrid" class="grid grid-cols-4 gap-1.5" role="group" aria-label="4 個聲調按掣">
+              <button
+                type="button"
+                data-tone="1"
+                class="tone-btn min-h-[40px] rounded-xl bg-white border border-slate-300 hover:bg-slate-100 active:scale-[0.98] transition flex flex-col items-center justify-center px-1 cursor-pointer"
+              >
+                <span class="text-xs font-bold leading-none">一聲 ˉ</span>
+                <span class="text-[10px] opacity-75 mt-0.5">陰平 (1)</span>
+              </button>
+
+              <button
+                type="button"
+                data-tone="2"
+                class="tone-btn min-h-[40px] rounded-xl bg-white border border-slate-300 hover:bg-slate-100 active:scale-[0.98] transition flex flex-col items-center justify-center px-1 cursor-pointer"
+              >
+                <span class="text-xs font-bold leading-none">二聲 ˊ</span>
+                <span class="text-[10px] opacity-75 mt-0.5">陽平 (2)</span>
+              </button>
+
+              <button
+                type="button"
+                data-tone="3"
+                class="tone-btn min-h-[40px] rounded-xl bg-white border border-slate-300 hover:bg-slate-100 active:scale-[0.98] transition flex flex-col items-center justify-center px-1 cursor-pointer"
+              >
+                <span class="text-xs font-bold leading-none">三聲 ˇ</span>
+                <span class="text-[10px] opacity-75 mt-0.5">上聲 (3)</span>
+              </button>
+
+              <button
+                type="button"
+                data-tone="4"
+                class="tone-btn min-h-[40px] rounded-xl bg-white border border-slate-300 hover:bg-slate-100 active:scale-[0.98] transition flex flex-col items-center justify-center px-1 cursor-pointer"
+              >
+                <span class="text-xs font-bold leading-none">四聲 ˋ</span>
+                <span class="text-[10px] opacity-75 mt-0.5">去聲 (4)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 作答回饋橫幅 -->
+          <div
+            id="feedbackBanner"
+            class="hidden rounded-xl px-3 py-2 text-xs font-medium border feedback-pop"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 結算畫面（50題完成或5分鐘時間到） -->
+    <section id="summaryView" class="hidden flex-1 flex flex-col justify-center relative z-10">
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-5 shadow-2xs">
+        <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-3">
+          <div>
+            <span id="summaryReason" class="inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 mb-1">
+              回合結束
+            </span>
+            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">測驗成績結算</h1>
+          </div>
+          <button
+            type="button"
+            id="playAgainBtn"
+            class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition cursor-pointer"
+          >
+            再玩一局（50題）
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-4 text-center">
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div class="text-xs text-slate-500">總得分</div>
+            <div id="summaryScore" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5 tabular-nums">0</div>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div class="text-xs text-slate-500">正確率</div>
+            <div id="summaryAccuracy" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5 tabular-nums">0%</div>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div class="text-xs text-slate-500">作答題數</div>
+            <div id="summaryAnswered" class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5 tabular-nums">0 / 50</div>
+          </div>
+        </div>
+
+        <p id="summaryDetail" class="text-xs sm:text-sm text-slate-600"></p>
+
+        <div class="border border-slate-200 rounded-xl overflow-hidden">
+          <div class="bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 border-b border-slate-200 flex justify-between">
+            <span>作答明細回顧</span>
+            <span id="summaryRecordCount" class="text-slate-500">0 筆</span>
+          </div>
+          <div id="summaryReviewList" class="max-h-60 overflow-y-auto divide-y divide-slate-100 px-3.5 text-xs sm:text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部 5 個核心按掣：「分數」、「聲母提示」、「韻母提示」、「聲音」、「提交」 -->
+    <footer class="bg-white border border-slate-200 rounded-xl p-1.5 shadow-2xs relative z-20">
+      <div class="grid grid-cols-5 gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          id="btnScore"
+          class="min-h-[44px] sm:min-h-[48px] rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-900 font-bold text-xs sm:text-sm flex flex-col items-center justify-center px-1 transition cursor-pointer"
+        >
+          <span>分數</span>
+          <span id="footerScoreSub" class="text-[10px] sm:text-[11px] font-semibold text-slate-600 tabular-nums mt-0.5">0 分</span>
+        </button>
+
+        <button
+          type="button"
+          id="btnInitialHint"
+          class="min-h-[44px] sm:min-h-[48px] rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-900 font-bold text-xs sm:text-sm flex flex-col items-center justify-center px-1 transition cursor-pointer"
+        >
+          <span>聲母提示</span>
+          <span class="text-[10px] font-normal text-slate-500 mt-0.5">-2分</span>
+        </button>
+
+        <button
+          type="button"
+          id="btnFinalHint"
+          class="min-h-[44px] sm:min-h-[48px] rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-900 font-bold text-xs sm:text-sm flex flex-col items-center justify-center px-1 transition cursor-pointer"
+        >
+          <span>韻母提示</span>
+          <span class="text-[10px] font-normal text-slate-500 mt-0.5">-2分</span>
+        </button>
+
+        <button
+          type="button"
+          id="btnSound"
+          class="min-h-[44px] sm:min-h-[48px] rounded-xl bg-slate-50 hover:bg-slate-100 active:bg-slate-200 border border-slate-200 text-slate-900 font-bold text-xs sm:text-sm flex flex-col items-center justify-center px-1 transition cursor-pointer"
+        >
+          <span>🔊 聲音</span>
+          <span id="soundStatusSub" class="text-[10px] font-normal text-slate-500 mt-0.5">普通話</span>
+        </button>
+
+        <button
+          type="button"
+          id="btnSubmit"
+          class="min-h-[44px] sm:min-h-[48px] rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-bold text-xs sm:text-sm flex flex-col items-center justify-center px-1 transition cursor-pointer"
+        >
+          <span>提交</span>
+          <span class="text-[10px] font-normal text-slate-300 mt-0.5">核對聲調</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 「分數」彈窗（僅在開啟時接收點擊） -->
+  <div
+    id="scoreModal"
+    class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="scoreModalTitle"
+  >
+    <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h2 id="scoreModalTitle" class="text-lg font-bold text-slate-900">目前分數統計</h2>
+        <button
+          type="button"
+          id="closeScoreModalBtn"
+          class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+        >
+          關閉
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">目前得分</div>
+          <div id="modalScoreVal" class="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">已答題數</div>
+          <div id="modalAnsweredVal" class="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">0 / 50</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">答對率</div>
+          <div id="modalAccuracyVal" class="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">0%</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div class="text-xs text-slate-500">剩餘時間</div>
+          <div id="modalTimeVal" class="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">05:00</div>
+        </div>
+      </div>
+
+      <div class="text-xs text-slate-500 leading-relaxed">
+        計分說明：每題滿分 10 分；使用「聲母提示」或「韻母提示」各扣 2 分（最低 0 分）。作答必須包含聲調（1–4 聲），拼音字母與聲調皆正確方可得全分。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 北京語音表（一）、（二）、（三）字音題庫
+     */
+    const SYLLABLES = [
+      // ==================== 北京語音表（一） ====================
+      { hanzi: "啊", pinyin: "ā", initial: "零聲母", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "巴", pinyin: "bā", initial: "b", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "怕", pinyin: "pà", initial: "p", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "媽", pinyin: "mā", initial: "m", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "發", pinyin: "fā", initial: "f", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "搭", pinyin: "dā", initial: "d", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "他", pinyin: "tā", initial: "t", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "那", pinyin: "nà", initial: "n", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+      { hanzi: "拉", pinyin: "lā", initial: "l", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（一）" },
+
+      { hanzi: "喔", pinyin: "ō", initial: "零聲母", final: "o", rimeGroup: "開口韻母 (o)", table: "北京語音表（一）" },
+      { hanzi: "玻", pinyin: "bō", initial: "b", final: "o", rimeGroup: "開口韻母 (o)", table: "北京語音表（一）" },
+      { hanzi: "坡", pinyin: "pō", initial: "p", final: "o", rimeGroup: "開口韻母 (o)", table: "北京語音表（一）" },
+      { hanzi: "墨", pinyin: "mò", initial: "m", final: "o", rimeGroup: "開口韻母 (o)", table: "北京語音表（一）" },
+      { hanzi: "佛", pinyin: "fó", initial: "f", final: "o", rimeGroup: "開口韻母 (o)", table: "北京語音表（一）" },
+
+      { hanzi: "婀", pinyin: "ē", initial: "零聲母", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（一）" },
+      { hanzi: "得", pinyin: "dé", initial: "d", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（一）" },
+      { hanzi: "特", pinyin: "tè", initial: "t", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（一）" },
+      { hanzi: "勒", pinyin: "lè", initial: "l", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（一）" },
+
+      { hanzi: "哀", pinyin: "āi", initial: "零聲母", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "拜", pinyin: "bài", initial: "b", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "拍", pinyin: "pāi", initial: "p", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "埋", pinyin: "mái", initial: "m", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "呆", pinyin: "dāi", initial: "d", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "胎", pinyin: "tāi", initial: "t", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "乃", pinyin: "nǎi", initial: "n", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+      { hanzi: "賴", pinyin: "lài", initial: "l", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（一）" },
+
+      { hanzi: "杯", pinyin: "bēi", initial: "b", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（一）" },
+      { hanzi: "胚", pinyin: "pēi", initial: "p", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（一）" },
+      { hanzi: "眉", pinyin: "méi", initial: "m", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（一）" },
+      { hanzi: "非", pinyin: "fēi", initial: "f", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（一）" },
+      { hanzi: "內", pinyin: "nèi", initial: "n", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（一）" },
+      { hanzi: "類", pinyin: "lèi", initial: "l", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（一）" },
+
+      { hanzi: "熬", pinyin: "áo", initial: "零聲母", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "包", pinyin: "bāo", initial: "b", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "拋", pinyin: "pāo", initial: "p", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "貓", pinyin: "māo", initial: "m", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "刀", pinyin: "dāo", initial: "d", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "滔", pinyin: "tāo", initial: "t", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "鬧", pinyin: "nào", initial: "n", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+      { hanzi: "撈", pinyin: "lāo", initial: "l", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（一）" },
+
+      { hanzi: "歐", pinyin: "ōu", initial: "零聲母", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+      { hanzi: "剖", pinyin: "pōu", initial: "p", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+      { hanzi: "謀", pinyin: "móu", initial: "m", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+      { hanzi: "否", pinyin: "fǒu", initial: "f", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+      { hanzi: "兜", pinyin: "dōu", initial: "d", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+      { hanzi: "偷", pinyin: "tōu", initial: "t", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+      { hanzi: "樓", pinyin: "lóu", initial: "l", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（一）" },
+
+      { hanzi: "安", pinyin: "ān", initial: "零聲母", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "班", pinyin: "bān", initial: "b", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "潘", pinyin: "pān", initial: "p", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "曼", pinyin: "màn", initial: "m", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "番", pinyin: "fān", initial: "f", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "單", pinyin: "dān", initial: "d", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "灘", pinyin: "tān", initial: "t", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "男", pinyin: "nán", initial: "n", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+      { hanzi: "蘭", pinyin: "lán", initial: "l", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（一）" },
+
+      { hanzi: "恩", pinyin: "ēn", initial: "零聲母", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（一）" },
+      { hanzi: "奔", pinyin: "bēn", initial: "b", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（一）" },
+      { hanzi: "噴", pinyin: "pēn", initial: "p", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（一）" },
+      { hanzi: "悶", pinyin: "mèn", initial: "m", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（一）" },
+      { hanzi: "分", pinyin: "fēn", initial: "f", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（一）" },
+      { hanzi: "嫩", pinyin: "nèn", initial: "n", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（一）" },
+
+      { hanzi: "邦", pinyin: "bāng", initial: "b", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+      { hanzi: "旁", pinyin: "páng", initial: "p", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+      { hanzi: "忙", pinyin: "máng", initial: "m", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+      { hanzi: "方", pinyin: "fāng", initial: "f", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+      { hanzi: "當", pinyin: "dāng", initial: "d", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+      { hanzi: "湯", pinyin: "tāng", initial: "t", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+      { hanzi: "郎", pinyin: "láng", initial: "l", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（一）" },
+
+      { hanzi: "崩", pinyin: "bēng", initial: "b", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+      { hanzi: "烹", pinyin: "pēng", initial: "p", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+      { hanzi: "風", pinyin: "fēng", initial: "f", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+      { hanzi: "登", pinyin: "dēng", initial: "d", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+      { hanzi: "騰", pinyin: "téng", initial: "t", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+      { hanzi: "能", pinyin: "néng", initial: "n", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+      { hanzi: "冷", pinyin: "lěng", initial: "l", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（一）" },
+
+      { hanzi: "東", pinyin: "dōng", initial: "d", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（一）" },
+      { hanzi: "通", pinyin: "tōng", initial: "t", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（一）" },
+      { hanzi: "龍", pinyin: "lóng", initial: "l", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（一）" },
+      { hanzi: "兒", pinyin: "ér", initial: "零聲母", final: "er", rimeGroup: "開口韻母 (er)", table: "北京語音表（一）" },
+
+      { hanzi: "逼", pinyin: "bī", initial: "b", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（一）" },
+      { hanzi: "批", pinyin: "pī", initial: "p", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（一）" },
+      { hanzi: "咪", pinyin: "mī", initial: "m", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（一）" },
+      { hanzi: "低", pinyin: "dī", initial: "d", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（一）" },
+      { hanzi: "梯", pinyin: "tī", initial: "t", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（一）" },
+      { hanzi: "尼", pinyin: "ní", initial: "n", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（一）" },
+      { hanzi: "標", pinyin: "biāo", initial: "b", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（一）" },
+      { hanzi: "苗", pinyin: "miáo", initial: "m", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（一）" },
+      { hanzi: "雕", pinyin: "diāo", initial: "d", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（一）" },
+      { hanzi: "挑", pinyin: "tiāo", initial: "t", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（一）" },
+      { hanzi: "鳥", pinyin: "niǎo", initial: "n", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（一）" },
+      { hanzi: "別", pinyin: "bié", initial: "b", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（一）" },
+      { hanzi: "爹", pinyin: "diē", initial: "d", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（一）" },
+      { hanzi: "貼", pinyin: "tiē", initial: "t", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（一）" },
+      { hanzi: "列", pinyin: "liè", initial: "l", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（一）" },
+      { hanzi: "丟", pinyin: "diū", initial: "d", final: "iu (iou)", rimeGroup: "i 開頭韻母 (iu)", table: "北京語音表（一）" },
+      { hanzi: "牛", pinyin: "niú", initial: "n", final: "iu (iou)", rimeGroup: "i 開頭韻母 (iu)", table: "北京語音表（一）" },
+      { hanzi: "溜", pinyin: "liū", initial: "l", final: "iu (iou)", rimeGroup: "i 開頭韻母 (iu)", table: "北京語音表（一）" },
+      { hanzi: "邊", pinyin: "biān", initial: "b", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（一）" },
+      { hanzi: "天", pinyin: "tiān", initial: "t", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（一）" },
+      { hanzi: "年", pinyin: "nián", initial: "n", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（一）" },
+      { hanzi: "連", pinyin: "lián", initial: "l", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（一）" },
+      { hanzi: "賓", pinyin: "bīn", initial: "b", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（一）" },
+      { hanzi: "拼", pinyin: "pīn", initial: "p", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（一）" },
+      { hanzi: "民", pinyin: "mín", initial: "m", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（一）" },
+      { hanzi: "林", pinyin: "lín", initial: "l", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（一）" },
+      { hanzi: "兵", pinyin: "bīng", initial: "b", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（一）" },
+      { hanzi: "平", pinyin: "píng", initial: "p", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（一）" },
+      { hanzi: "明", pinyin: "míng", initial: "m", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（一）" },
+      { hanzi: "丁", pinyin: "dīng", initial: "d", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（一）" },
+      { hanzi: "聽", pinyin: "tīng", initial: "t", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（一）" },
+      { hanzi: "令", pinyin: "lìng", initial: "l", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（一）" },
+
+      { hanzi: "補", pinyin: "bǔ", initial: "b", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "鋪", pinyin: "pū", initial: "p", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "木", pinyin: "mù", initial: "m", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "夫", pinyin: "fū", initial: "f", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "都", pinyin: "dū", initial: "d", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "奴", pinyin: "nú", initial: "n", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "爐", pinyin: "lú", initial: "l", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（一）" },
+      { hanzi: "多", pinyin: "duō", initial: "d", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（一）" },
+      { hanzi: "拖", pinyin: "tuō", initial: "t", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（一）" },
+      { hanzi: "羅", pinyin: "luó", initial: "l", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（一）" },
+      { hanzi: "堆", pinyin: "duī", initial: "d", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（一）" },
+      { hanzi: "推", pinyin: "tuī", initial: "t", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（一）" },
+      { hanzi: "端", pinyin: "duān", initial: "d", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（一）" },
+      { hanzi: "團", pinyin: "tuán", initial: "t", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（一）" },
+      { hanzi: "亂", pinyin: "luàn", initial: "l", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（一）" },
+      { hanzi: "敦", pinyin: "dūn", initial: "d", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（一）" },
+      { hanzi: "輪", pinyin: "lún", initial: "l", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（一）" },
+      { hanzi: "女", pinyin: "nǚ", initial: "n", final: "ü", rimeGroup: "ü 開頭韻母 (ü)", table: "北京語音表（一）" },
+      { hanzi: "呂", pinyin: "lǚ", initial: "l", final: "ü", rimeGroup: "ü 開頭韻母 (ü)", table: "北京語音表（一）" },
+
+      // ==================== 北京語音表（二） ====================
+      { hanzi: "尬", pinyin: "gà", initial: "g", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（二）" },
+      { hanzi: "卡", pinyin: "kǎ", initial: "k", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（二）" },
+      { hanzi: "哈", pinyin: "hā", initial: "h", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（二）" },
+      { hanzi: "哥", pinyin: "gē", initial: "g", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（二）" },
+      { hanzi: "科", pinyin: "kē", initial: "k", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（二）" },
+      { hanzi: "喝", pinyin: "hē", initial: "h", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（二）" },
+      { hanzi: "該", pinyin: "gāi", initial: "g", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（二）" },
+      { hanzi: "開", pinyin: "kāi", initial: "k", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（二）" },
+      { hanzi: "孩", pinyin: "hái", initial: "h", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（二）" },
+      { hanzi: "給", pinyin: "gěi", initial: "g", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（二）" },
+      { hanzi: "黑", pinyin: "hēi", initial: "h", final: "ei", rimeGroup: "開口韻母 (ei)", table: "北京語音表（二）" },
+      { hanzi: "高", pinyin: "gāo", initial: "g", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（二）" },
+      { hanzi: "考", pinyin: "kǎo", initial: "k", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（二）" },
+      { hanzi: "豪", pinyin: "háo", initial: "h", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（二）" },
+      { hanzi: "勾", pinyin: "gōu", initial: "g", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（二）" },
+      { hanzi: "口", pinyin: "kǒu", initial: "k", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（二）" },
+      { hanzi: "侯", pinyin: "hóu", initial: "h", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（二）" },
+      { hanzi: "乾", pinyin: "gān", initial: "g", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（二）" },
+      { hanzi: "刊", pinyin: "kān", initial: "k", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（二）" },
+      { hanzi: "漢", pinyin: "hàn", initial: "h", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（二）" },
+      { hanzi: "根", pinyin: "gēn", initial: "g", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（二）" },
+      { hanzi: "肯", pinyin: "kěn", initial: "k", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（二）" },
+      { hanzi: "痕", pinyin: "hén", initial: "h", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（二）" },
+      { hanzi: "剛", pinyin: "gāng", initial: "g", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（二）" },
+      { hanzi: "康", pinyin: "kāng", initial: "k", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（二）" },
+      { hanzi: "航", pinyin: "háng", initial: "h", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（二）" },
+      { hanzi: "庚", pinyin: "gēng", initial: "g", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（二）" },
+      { hanzi: "坑", pinyin: "kēng", initial: "k", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（二）" },
+      { hanzi: "亨", pinyin: "hēng", initial: "h", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（二）" },
+      { hanzi: "工", pinyin: "gōng", initial: "g", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（二）" },
+      { hanzi: "空", pinyin: "kōng", initial: "k", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（二）" },
+      { hanzi: "烘", pinyin: "hōng", initial: "h", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（二）" },
+
+      { hanzi: "基", pinyin: "jī", initial: "j", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（二）" },
+      { hanzi: "欺", pinyin: "qī", initial: "q", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（二）" },
+      { hanzi: "希", pinyin: "xī", initial: "x", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（二）" },
+      { hanzi: "家", pinyin: "jiā", initial: "j", final: "ia", rimeGroup: "i 開頭韻母 (ia)", table: "北京語音表（二）" },
+      { hanzi: "恰", pinyin: "qià", initial: "q", final: "ia", rimeGroup: "i 開頭韻母 (ia)", table: "北京語音表（二）" },
+      { hanzi: "蝦", pinyin: "xiā", initial: "x", final: "ia", rimeGroup: "i 開頭韻母 (ia)", table: "北京語音表（二）" },
+      { hanzi: "交", pinyin: "jiāo", initial: "j", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（二）" },
+      { hanzi: "敲", pinyin: "qiāo", initial: "q", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（二）" },
+      { hanzi: "消", pinyin: "xiāo", initial: "x", final: "iao", rimeGroup: "i 開頭韻母 (iao)", table: "北京語音表（二）" },
+      { hanzi: "街", pinyin: "jiē", initial: "j", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（二）" },
+      { hanzi: "切", pinyin: "qiē", initial: "q", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（二）" },
+      { hanzi: "歇", pinyin: "xiē", initial: "x", final: "ie", rimeGroup: "i 開頭韻母 (ie)", table: "北京語音表（二）" },
+      { hanzi: "糾", pinyin: "jiū", initial: "j", final: "iu (iou)", rimeGroup: "i 開頭韻母 (iu)", table: "北京語音表（二）" },
+      { hanzi: "秋", pinyin: "qiū", initial: "q", final: "iu (iou)", rimeGroup: "i 開頭韻母 (iu)", table: "北京語音表（二）" },
+      { hanzi: "休", pinyin: "xiū", initial: "x", final: "iu (iou)", rimeGroup: "i 開頭韻母 (iu)", table: "北京語音表（二）" },
+      { hanzi: "兼", pinyin: "jiān", initial: "j", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（二）" },
+      { hanzi: "牽", pinyin: "qiān", initial: "q", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（二）" },
+      { hanzi: "先", pinyin: "xiān", initial: "x", final: "ian", rimeGroup: "i 開頭韻母 (ian)", table: "北京語音表（二）" },
+      { hanzi: "今", pinyin: "jīn", initial: "j", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（二）" },
+      { hanzi: "親", pinyin: "qīn", initial: "q", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（二）" },
+      { hanzi: "欣", pinyin: "xīn", initial: "x", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（二）" },
+      { hanzi: "江", pinyin: "jiāng", initial: "j", final: "iang", rimeGroup: "i 開頭韻母 (iang)", table: "北京語音表（二）" },
+      { hanzi: "腔", pinyin: "qiāng", initial: "q", final: "iang", rimeGroup: "i 開頭韻母 (iang)", table: "北京語音表（二）" },
+      { hanzi: "香", pinyin: "xiāng", initial: "x", final: "iang", rimeGroup: "i 開頭韻母 (iang)", table: "北京語音表（二）" },
+      { hanzi: "京", pinyin: "jīng", initial: "j", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（二）" },
+      { hanzi: "青", pinyin: "qīng", initial: "q", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（二）" },
+      { hanzi: "星", pinyin: "xīng", initial: "x", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（二）" },
+      { hanzi: "炯", pinyin: "jiǒng", initial: "j", final: "iong", rimeGroup: "i 開頭韻母 (iong)", table: "北京語音表（二）" },
+      { hanzi: "窮", pinyin: "qióng", initial: "q", final: "iong", rimeGroup: "i 開頭韻母 (iong)", table: "北京語音表（二）" },
+      { hanzi: "兄", pinyin: "xiōng", initial: "x", final: "iong", rimeGroup: "i 開頭韻母 (iong)", table: "北京語音表（二）" },
+
+      { hanzi: "姑", pinyin: "gū", initial: "g", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（二）" },
+      { hanzi: "枯", pinyin: "kū", initial: "k", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（二）" },
+      { hanzi: "呼", pinyin: "hū", initial: "h", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（二）" },
+      { hanzi: "瓜", pinyin: "guā", initial: "g", final: "ua", rimeGroup: "u 開頭韻母 (ua)", table: "北京語音表（二）" },
+      { hanzi: "誇", pinyin: "kuā", initial: "k", final: "ua", rimeGroup: "u 開頭韻母 (ua)", table: "北京語音表（二）" },
+      { hanzi: "花", pinyin: "huā", initial: "h", final: "ua", rimeGroup: "u 開頭韻母 (ua)", table: "北京語音表（二）" },
+      { hanzi: "鍋", pinyin: "guō", initial: "g", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（二）" },
+      { hanzi: "闊", pinyin: "kuò", initial: "k", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（二）" },
+      { hanzi: "貨", pinyin: "huò", initial: "h", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（二）" },
+      { hanzi: "乖", pinyin: "guāi", initial: "g", final: "uai", rimeGroup: "u 開頭韻母 (uai)", table: "北京語音表（二）" },
+      { hanzi: "快", pinyin: "kuài", initial: "k", final: "uai", rimeGroup: "u 開頭韻母 (uai)", table: "北京語音表（二）" },
+      { hanzi: "壞", pinyin: "huài", initial: "h", final: "uai", rimeGroup: "u 開頭韻母 (uai)", table: "北京語音表（二）" },
+      { hanzi: "規", pinyin: "guī", initial: "g", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（二）" },
+      { hanzi: "虧", pinyin: "kuī", initial: "k", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（二）" },
+      { hanzi: "灰", pinyin: "huī", initial: "h", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（二）" },
+      { hanzi: "官", pinyin: "guān", initial: "g", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（二）" },
+      { hanzi: "寬", pinyin: "kuān", initial: "k", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（二）" },
+      { hanzi: "歡", pinyin: "huān", initial: "h", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（二）" },
+      { hanzi: "滾", pinyin: "gǔn", initial: "g", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（二）" },
+      { hanzi: "昆", pinyin: "kūn", initial: "k", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（二）" },
+      { hanzi: "昏", pinyin: "hūn", initial: "h", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（二）" },
+      { hanzi: "光", pinyin: "guāng", initial: "g", final: "uang", rimeGroup: "u 開頭韻母 (uang)", table: "北京語音表（二）" },
+      { hanzi: "匡", pinyin: "kuāng", initial: "k", final: "uang", rimeGroup: "u 開頭韻母 (uang)", table: "北京語音表（二）" },
+      { hanzi: "荒", pinyin: "huāng", initial: "h", final: "uang", rimeGroup: "u 開頭韻母 (uang)", table: "北京語音表（二）" },
+
+      { hanzi: "居", pinyin: "jū", initial: "j", final: "ü", rimeGroup: "ü 開頭韻母 (ü)", table: "北京語音表（二）" },
+      { hanzi: "區", pinyin: "qū", initial: "q", final: "ü", rimeGroup: "ü 開頭韻母 (ü)", table: "北京語音表（二）" },
+      { hanzi: "虛", pinyin: "xū", initial: "x", final: "ü", rimeGroup: "ü 開頭韻母 (ü)", table: "北京語音表（二）" },
+      { hanzi: "決", pinyin: "jué", initial: "j", final: "üe", rimeGroup: "ü 開頭韻母 (üe)", table: "北京語音表（二）" },
+      { hanzi: "缺", pinyin: "quē", initial: "q", final: "üe", rimeGroup: "ü 開頭韻母 (üe)", table: "北京語音表（二）" },
+      { hanzi: "靴", pinyin: "xuē", initial: "x", final: "üe", rimeGroup: "ü 開頭韻母 (üe)", table: "北京語音表（二）" },
+      { hanzi: "捐", pinyin: "juān", initial: "j", final: "üan", rimeGroup: "ü 開頭韻母 (üan)", table: "北京語音表（二）" },
+      { hanzi: "圈", pinyin: "quān", initial: "q", final: "üan", rimeGroup: "ü 開頭韻母 (üan)", table: "北京語音表（二）" },
+      { hanzi: "宣", pinyin: "xuān", initial: "x", final: "üan", rimeGroup: "ü 開頭韻母 (üan)", table: "北京語音表（二）" },
+      { hanzi: "軍", pinyin: "jūn", initial: "j", final: "ün", rimeGroup: "ü 開頭韻母 (ün)", table: "北京語音表（二）" },
+      { hanzi: "群", pinyin: "qún", initial: "q", final: "ün", rimeGroup: "ü 開頭韻母 (ün)", table: "北京語音表（二）" },
+      { hanzi: "勳", pinyin: "xūn", initial: "x", final: "ün", rimeGroup: "ü 開頭韻母 (ün)", table: "北京語音表（二）" },
+
+      // ==================== 北京語音表（三） ====================
+      { hanzi: "渣", pinyin: "zhā", initial: "zh", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "插", pinyin: "chā", initial: "ch", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "沙", pinyin: "shā", initial: "sh", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "雜", pinyin: "zá", initial: "z", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "擦", pinyin: "cā", initial: "c", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "撒", pinyin: "sā", initial: "s", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "呀", pinyin: "yā", initial: "y", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+      { hanzi: "蛙", pinyin: "wā", initial: "w", final: "a", rimeGroup: "開口韻母 (a)", table: "北京語音表（三）" },
+
+      { hanzi: "遮", pinyin: "zhē", initial: "zh", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+      { hanzi: "車", pinyin: "chē", initial: "ch", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+      { hanzi: "蛇", pinyin: "shé", initial: "sh", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+      { hanzi: "熱", pinyin: "rè", initial: "r", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+      { hanzi: "則", pinyin: "zé", initial: "z", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+      { hanzi: "策", pinyin: "cè", initial: "c", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+      { hanzi: "色", pinyin: "sè", initial: "s", final: "e", rimeGroup: "開口韻母 (e)", table: "北京語音表（三）" },
+
+      { hanzi: "齋", pinyin: "zhāi", initial: "zh", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+      { hanzi: "拆", pinyin: "chāi", initial: "ch", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+      { hanzi: "篩", pinyin: "shāi", initial: "sh", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+      { hanzi: "災", pinyin: "zāi", initial: "z", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+      { hanzi: "才", pinyin: "cái", initial: "c", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+      { hanzi: "腮", pinyin: "sāi", initial: "s", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+      { hanzi: "歪", pinyin: "wāi", initial: "w", final: "ai", rimeGroup: "開口韻母 (ai)", table: "北京語音表（三）" },
+
+      { hanzi: "招", pinyin: "zhāo", initial: "zh", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "超", pinyin: "chāo", initial: "ch", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "燒", pinyin: "shāo", initial: "sh", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "饒", pinyin: "ráo", initial: "r", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "遭", pinyin: "zāo", initial: "z", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "操", pinyin: "cāo", initial: "c", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "騷", pinyin: "sāo", initial: "s", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+      { hanzi: "腰", pinyin: "yāo", initial: "y", final: "ao", rimeGroup: "開口韻母 (ao)", table: "北京語音表（三）" },
+
+      { hanzi: "周", pinyin: "zhōu", initial: "zh", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "抽", pinyin: "chōu", initial: "ch", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "收", pinyin: "shōu", initial: "sh", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "肉", pinyin: "ròu", initial: "r", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "走", pinyin: "zǒu", initial: "z", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "湊", pinyin: "còu", initial: "c", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "搜", pinyin: "sōu", initial: "s", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+      { hanzi: "憂", pinyin: "yōu", initial: "y", final: "ou", rimeGroup: "開口韻母 (ou)", table: "北京語音表（三）" },
+
+      { hanzi: "山", pinyin: "shān", initial: "sh", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（三）" },
+      { hanzi: "然", pinyin: "rán", initial: "r", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（三）" },
+      { hanzi: "餐", pinyin: "cān", initial: "c", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（三）" },
+      { hanzi: "三", pinyin: "sān", initial: "s", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（三）" },
+      { hanzi: "煙", pinyin: "yān", initial: "y", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（三）" },
+      { hanzi: "彎", pinyin: "wān", initial: "w", final: "an", rimeGroup: "開口韻母 (an)", table: "北京語音表（三）" },
+
+      { hanzi: "真", pinyin: "zhēn", initial: "zh", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（三）" },
+      { hanzi: "塵", pinyin: "chén", initial: "ch", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（三）" },
+      { hanzi: "申", pinyin: "shēn", initial: "sh", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（三）" },
+      { hanzi: "人", pinyin: "rén", initial: "r", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（三）" },
+      { hanzi: "森", pinyin: "sēn", initial: "s", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（三）" },
+      { hanzi: "溫", pinyin: "wēn", initial: "w", final: "en", rimeGroup: "開口韻母 (en)", table: "北京語音表（三）" },
+
+      { hanzi: "張", pinyin: "zhāng", initial: "zh", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+      { hanzi: "昌", pinyin: "chāng", initial: "ch", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+      { hanzi: "商", pinyin: "shāng", initial: "sh", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+      { hanzi: "讓", pinyin: "ràng", initial: "r", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+      { hanzi: "桑", pinyin: "sāng", initial: "s", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+      { hanzi: "央", pinyin: "yāng", initial: "y", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+      { hanzi: "汪", pinyin: "wāng", initial: "w", final: "ang", rimeGroup: "開口韻母 (ang)", table: "北京語音表（三）" },
+
+      { hanzi: "爭", pinyin: "zhēng", initial: "zh", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（三）" },
+      { hanzi: "撐", pinyin: "chēng", initial: "ch", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（三）" },
+      { hanzi: "生", pinyin: "shēng", initial: "sh", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（三）" },
+      { hanzi: "扔", pinyin: "rēng", initial: "r", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（三）" },
+      { hanzi: "翁", pinyin: "wēng", initial: "w", final: "eng", rimeGroup: "開口韻母 (eng)", table: "北京語音表（三）" },
+
+      { hanzi: "中", pinyin: "zhōng", initial: "zh", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+      { hanzi: "充", pinyin: "chōng", initial: "ch", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+      { hanzi: "容", pinyin: "róng", initial: "r", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+      { hanzi: "宗", pinyin: "zōng", initial: "z", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+      { hanzi: "聰", pinyin: "cōng", initial: "c", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+      { hanzi: "松", pinyin: "sōng", initial: "s", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+      { hanzi: "雍", pinyin: "yōng", initial: "y", final: "ong", rimeGroup: "開口韻母 (ong)", table: "北京語音表（三）" },
+
+      { hanzi: "知", pinyin: "zhī", initial: "zh", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "吃", pinyin: "chī", initial: "ch", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "詩", pinyin: "shī", initial: "sh", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "日", pinyin: "rì", initial: "r", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "資", pinyin: "zī", initial: "z", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "疵", pinyin: "cī", initial: "c", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "思", pinyin: "sī", initial: "s", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "衣", pinyin: "yī", initial: "y", final: "i", rimeGroup: "i 開頭韻母 (i)", table: "北京語音表（三）" },
+      { hanzi: "因", pinyin: "yīn", initial: "y", final: "in", rimeGroup: "i 開頭韻母 (in)", table: "北京語音表（三）" },
+      { hanzi: "英", pinyin: "yīng", initial: "y", final: "ing", rimeGroup: "i 開頭韻母 (ing)", table: "北京語音表（三）" },
+
+      { hanzi: "豬", pinyin: "zhū", initial: "zh", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "初", pinyin: "chū", initial: "ch", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "書", pinyin: "shū", initial: "sh", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "如", pinyin: "rú", initial: "r", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "租", pinyin: "zū", initial: "z", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "粗", pinyin: "cū", initial: "c", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "蘇", pinyin: "sū", initial: "s", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "屋", pinyin: "wū", initial: "w", final: "u", rimeGroup: "u 開頭韻母 (u)", table: "北京語音表（三）" },
+      { hanzi: "抓", pinyin: "zhuā", initial: "zh", final: "ua", rimeGroup: "u 開頭韻母 (ua)", table: "北京語音表（三）" },
+      { hanzi: "刷", pinyin: "shuā", initial: "sh", final: "ua", rimeGroup: "u 開頭韻母 (ua)", table: "北京語音表（三）" },
+      { hanzi: "桌", pinyin: "zhuō", initial: "zh", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（三）" },
+      { hanzi: "說", pinyin: "shuō", initial: "sh", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（三）" },
+      { hanzi: "弱", pinyin: "ruò", initial: "r", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（三）" },
+      { hanzi: "坐", pinyin: "zuò", initial: "z", final: "uo", rimeGroup: "u 開頭韻母 (uo)", table: "北京語音表（三）" },
+      { hanzi: "衰", pinyin: "shuāi", initial: "sh", final: "uai", rimeGroup: "u 開頭韻母 (uai)", table: "北京語音表（三）" },
+      { hanzi: "追", pinyin: "zhuī", initial: "zh", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（三）" },
+      { hanzi: "吹", pinyin: "chuī", initial: "ch", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（三）" },
+      { hanzi: "水", pinyin: "shuǐ", initial: "sh", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（三）" },
+      { hanzi: "銳", pinyin: "ruì", initial: "r", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（三）" },
+      { hanzi: "最", pinyin: "zuì", initial: "z", final: "ui (uei)", rimeGroup: "u 開頭韻母 (ui)", table: "北京語音表（三）" },
+      { hanzi: "專", pinyin: "zhuān", initial: "zh", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（三）" },
+      { hanzi: "川", pinyin: "chuān", initial: "ch", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（三）" },
+      { hanzi: "門", pinyin: "shuān", initial: "sh", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（三）" },
+      { hanzi: "軟", pinyin: "ruǎn", initial: "r", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（三）" },
+      { hanzi: "酸", pinyin: "suān", initial: "s", final: "uan", rimeGroup: "u 開頭韻母 (uan)", table: "北京語音表（三）" },
+      { hanzi: "準", pinyin: "zhǔn", initial: "zh", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（三）" },
+      { hanzi: "春", pinyin: "chūn", initial: "ch", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（三）" },
+      { hanzi: "順", pinyin: "shùn", initial: "sh", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（三）" },
+      { hanzi: "村", pinyin: "cūn", initial: "c", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（三）" },
+      { hanzi: "孫", pinyin: "sūn", initial: "s", final: "un (uen)", rimeGroup: "u 開頭韻母 (un)", table: "北京語音表（三）" },
+      { hanzi: "莊", pinyin: "zhuāng", initial: "zh", final: "uang", rimeGroup: "u 開頭韻母 (uang)", table: "北京語音表（三）" },
+      { hanzi: "窗", pinyin: "chuāng", initial: "ch", final: "uang", rimeGroup: "u 開頭韻母 (uang)", table: "北京語音表（三）" },
+      { hanzi: "雙", pinyin: "shuāng", initial: "sh", final: "uang", rimeGroup: "u 開頭韻母 (uang)", table: "北京語音表（三）" },
+
+      { hanzi: "迂", pinyin: "yū", initial: "y", final: "ü", rimeGroup: "ü 開頭韻母 (ü)", table: "北京語音表（三）" },
+      { hanzi: "月", pinyin: "yuè", initial: "y", final: "üe", rimeGroup: "ü 開頭韻母 (üe)", table: "北京語音表（三）" },
+      { hanzi: "冤", pinyin: "yuān", initial: "y", final: "üan", rimeGroup: "ü 開頭韻母 (üan)", table: "北京語音表（三）" },
+      { hanzi: "暈", pinyin: "yūn", initial: "y", final: "ün", rimeGroup: "ü 開頭韻母 (ün)", table: "北京語音表（三）" }
+    ];
+
+    const TOTAL_QUESTIONS = 50;
+    const TOTAL_SECONDS = 300; // 5 分鐘
+    const POINTS_PER_QUESTION = 10;
+    const HINT_COST = 2;
+
+    const TONE_VOWELS = {
+      a: ["ā", "á", "ǎ", "à"],
+      o: ["ō", "ó", "ǒ", "ò"],
+      e: ["ē", "é", "ě", "è"],
+      i: ["ī", "í", "ǐ", "ì"],
+      u: ["ū", "ú", "ǔ", "ù"],
+      ü: ["ǖ", "ǘ", "ǚ", "ǜ"]
+    };
+
+    const TONE_LABELS = {
+      1: "一聲 ˉ（陰平）",
+      2: "二聲 ˊ（陽平）",
+      3: "三聲 ˇ（上聲）",
+      4: "四聲 ˋ（去聲）"
+    };
+
+    /**
+     * 移除既有聲調符號，並將 v / u: 正規化為 ü
+     */
+    function stripTone(str) {
+      return String(str || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u0304\u0306\u030c]/g, "")
+        .normalize("NFC")
+        .replace(/u:/gi, "ü")
+        .replace(/v/gi, "ü");
+    }
+
+    /**
+     * 將帶調拼音拆解為無調字母 base 與聲調 1-4
+     */
+    function extractToneAndBase(pinyinStr) {
+      const nfd = String(pinyinStr || "").trim().toLowerCase().normalize("NFD");
+      let tone = 0;
+      if (/\u0304/.test(nfd)) tone = 1;
+      else if (/\u0301/.test(nfd)) tone = 2;
+      else if (/\u030c/.test(nfd)) tone = 3;
+      else if (/\u0300/.test(nfd)) tone = 4;
+
+      const base = stripTone(nfd.replace(/[\u0300-\u036f]/g, "").normalize("NFC"));
+      return { base, tone };
+    }
+
+    const CORPUS = SYLLABLES.map((item) => {
+      const parsed = extractToneAndBase(item.pinyin);
+      return {
+        ...item,
+        basePinyin: parsed.base,
+        tone: parsed.tone || 1
+      };
+    });
+
+    let gameState = {
+      questions: [],
+      currentIndex: 0,
+      score: 0,
+      remainingSeconds: TOTAL_SECONDS,
+      timerId: null,
+      errorTimeoutId: null,
+      finished: false,
+      advancing: false,
+      isComposing: false,
+      initialHintShown: false,
+      finalHintShown: false,
+      hintUsedThisQuestion: false,
+      selectedTone: 0,
+      records: []
+    };
+
+    const dom = {
+      questionCounter: document.getElementById("questionCounter"),
+      timerDisplay: document.getElementById("timerDisplay"),
+      progressBar: document.getElementById("progressBar"),
+      restartTopBtn: document.getElementById("restartTopBtn"),
+      gameView: document.getElementById("gameView"),
+      summaryView: document.getElementById("summaryView"),
+      tableBadge: document.getElementById("tableBadge"),
+      groupBadge: document.getElementById("groupBadge"),
+      targetHanzi: document.getElementById("targetHanzi"),
+      hintDisplay: document.getElementById("hintDisplay"),
+      pinyinInput: document.getElementById("pinyinInput"),
+      clearInputBtn: document.getElementById("clearInputBtn"),
+      toneButtonsGrid: document.getElementById("toneButtonsGrid"),
+      activeToneLabel: document.getElementById("activeToneLabel"),
+      feedbackBanner: document.getElementById("feedbackBanner"),
+      btnScore: document.getElementById("btnScore"),
+      footerScoreSub: document.getElementById("footerScoreSub"),
+      btnInitialHint: document.getElementById("btnInitialHint"),
+      btnFinalHint: document.getElementById("btnFinalHint"),
+      btnSound: document.getElementById("btnSound"),
+      soundStatusSub: document.getElementById("soundStatusSub"),
+      btnSubmit: document.getElementById("btnSubmit"),
+      scoreModal: document.getElementById("scoreModal"),
+      closeScoreModalBtn: document.getElementById("closeScoreModalBtn"),
+      modalScoreVal: document.getElementById("modalScoreVal"),
+      modalAnsweredVal: document.getElementById("modalAnsweredVal"),
+      modalAccuracyVal: document.getElementById("modalAccuracyVal"),
+      modalTimeVal: document.getElementById("modalTimeVal"),
+      summaryReason: document.getElementById("summaryReason"),
+      summaryScore: document.getElementById("summaryScore"),
+      summaryAccuracy: document.getElementById("summaryAccuracy"),
+      summaryAnswered: document.getElementById("summaryAnswered"),
+      summaryDetail: document.getElementById("summaryDetail"),
+      summaryRecordCount: document.getElementById("summaryRecordCount"),
+      summaryReviewList: document.getElementById("summaryReviewList"),
+      playAgainBtn: document.getElementById("playAgainBtn")
+    };
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    /**
+     * 從北京語音表（一）（二）（三）抽 50 題
+     */
+    function create50Questions() {
+      const pools = [
+        shuffle(CORPUS.filter((x) => x.table === "北京語音表（一）")),
+        shuffle(CORPUS.filter((x) => x.table === "北京語音表（二）")),
+        shuffle(CORPUS.filter((x) => x.table === "北京語音表（三）"))
+      ];
+
+      const picked = [];
+      const seen = new Set();
+      let p = 0;
+
+      while (picked.length < TOTAL_QUESTIONS) {
+        let item = null;
+        for (let offset = 0; offset < 3; offset++) {
+          const pool = pools[(p + offset) % 3];
+          while (pool.length > 0) {
+            const candidate = pool.pop();
+            if (!seen.has(candidate.hanzi)) {
+              item = candidate;
+              seen.add(candidate.hanzi);
+              break;
+            }
+          }
+          if (item) break;
+        }
+        if (!item) {
+          item = shuffle(CORPUS).find((x) => !seen.has(x.hanzi)) || CORPUS[picked.length % CORPUS.length];
+        }
+        picked.push(item);
+        p = (p + 1) % 3;
+      }
+
+      return shuffle(picked);
+    }
+
+    /**
+     * 依漢語拼音標調規則決定應加上聲調的母音位置：
+     * 1) 有 a、o、e 優先標在該字母
+     * 2) 並列 iu 標在 u；並列 ui 標在 i
+     * 3) 其餘情況標在 ü、i、u
+     */
+    function getTargetVowelIndex(str) {
+      const lower = str.toLowerCase();
+      for (const vowel of ["a", "o", "e"]) {
+        const idx = lower.indexOf(vowel);
+        if (idx !== -1) return idx;
+      }
+
+      const iuPos = lower.indexOf("iu");
+      if (iuPos !== -1) return iuPos + 1;
+
+      const uiPos = lower.indexOf("ui");
+      if (uiPos !== -1) return uiPos + 1;
+
+      for (const vowel of ["ü", "i", "u"]) {
+        const idx = lower.indexOf(vowel);
+        if (idx !== -1) return idx;
+      }
+
+      return -1;
+    }
+
+    /**
+     * 安全聚焦輸入框且避免手機畫面突然跳動
+     */
+    function focusInputSmoothly() {
+      try {
+        dom.pinyinInput.focus({ preventScroll: true });
+      } catch (_) {
+        dom.pinyinInput.focus();
+      }
+    }
+
+    /**
+     * 點按 4 個聲調按掣：先去除既有聲調與 v/ü 差異，再將所選聲調（1-4）套用至對應母音
+     */
+    function applyToneToInput(toneNum) {
+      if (gameState.finished || gameState.advancing || dom.pinyinInput.disabled) return;
+
+      gameState.selectedTone = toneNum;
+      syncToneButtonsUI();
+
+      // 若手機輸入法仍在組字中，先取出目前輸入框內容並正規化
+      const raw = String(dom.pinyinInput.value || "").trim();
+      if (!raw) {
+        focusInputSmoothly();
+        return;
+      }
+
+      const cleanBase = stripTone(raw.replace(/[1-4]$/, "").toLowerCase());
+      const vIdx = getTargetVowelIndex(cleanBase);
+      if (vIdx === -1) {
+        focusInputSmoothly();
+        return;
+      }
+
+      const vChar = cleanBase.charAt(vIdx).toLowerCase();
+      const toneGlyphs = TONE_VOWELS[vChar];
+      if (!toneGlyphs) {
+        focusInputSmoothly();
+        return;
+      }
+
+      const markedChar = toneGlyphs[toneNum - 1];
+      dom.pinyinInput.value = cleanBase.slice(0, vIdx) + markedChar + cleanBase.slice(vIdx + 1);
+      focusInputSmoothly();
+    }
+
+    function syncToneButtonsUI() {
+      dom.toneButtonsGrid.querySelectorAll(".tone-btn").forEach((btn) => {
+        const t = parseInt(btn.dataset.tone, 10);
+        btn.classList.toggle("is-selected", t === gameState.selectedTone);
+      });
+
+      if (gameState.selectedTone >= 1 && gameState.selectedTone <= 4) {
+        dom.activeToneLabel.textContent = `已選：${TONE_LABELS[gameState.selectedTone]}`;
+        dom.activeToneLabel.className = "text-slate-900 font-bold";
+      } else {
+        dom.activeToneLabel.textContent = "未選聲調";
+        dom.activeToneLabel.className = "text-slate-500 font-medium";
+      }
+    }
+
+    /**
+     * 解析使用者作答：必須有明確聲調（1-4），否則要求輸入聲調
+     */
+    function parseUserInput(rawText) {
+      const normalized = stripTone(String(rawText || "").trim().toLowerCase());
+
+      if (!normalized) {
+        return { empty: true, hasTone: false, base: "", tone: 0 };
+      }
+
+      let trailingTone = 0;
+      let core = normalized;
+      const tailMatch = normalized.match(/^([a-zü]+)([1-4])$/);
+      if (tailMatch) {
+        core = tailMatch[1];
+        trailingTone = parseInt(tailMatch[2], 10);
+      }
+
+      const nfd = String(rawText || "").trim().toLowerCase().normalize("NFD");
+      let diacriticTone = 0;
+      if (/\u0304/.test(nfd)) diacriticTone = 1;
+      else if (/\u0301/.test(nfd)) diacriticTone = 2;
+      else if (/\u030c/.test(nfd)) diacriticTone = 3;
+      else if (/\u0300/.test(nfd)) diacriticTone = 4;
+
+      const tone = diacriticTone || trailingTone || gameState.selectedTone || 0;
+      const cleanBase = stripTone(core.replace(/[\u0300-\u036f]/g, ""));
+
+      return {
+        empty: false,
+        hasTone: tone >= 1 && tone <= 4,
+        base: cleanBase,
+        tone
+      };
+    }
+
+    function formatClock(sec) {
+      const safe = Math.max(0, sec);
+      const mins = Math.floor(safe / 60);
+      const secs = safe % 60;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function updateScoreBadge() {
+      dom.footerScoreSub.textContent = `${gameState.score} 分`;
+    }
+
+    function renderHintBox() {
+      const q = gameState.questions[gameState.currentIndex];
+      if (!q) return;
+
+      const lines = [];
+      if (gameState.initialHintShown) {
+        lines.push(`<div><strong>聲母提示：</strong>${escapeHtml(q.initial)}（${escapeHtml(q.table)}）</div>`);
+      }
+      if (gameState.finalHintShown) {
+        lines.push(`<div><strong>韻母提示：</strong>${escapeHtml(q.final)}（${escapeHtml(q.rimeGroup)}）</div>`);
+      }
+
+      if (lines.length === 0) {
+        dom.hintDisplay.classList.add("hidden");
+        dom.hintDisplay.innerHTML = "";
+      } else {
+        dom.hintDisplay.classList.remove("hidden");
+        dom.hintDisplay.innerHTML = lines.join("");
+      }
+    }
+
+    function consumeHintPenaltyIfNeeded() {
+      if (!gameState.hintUsedThisQuestion) {
+        gameState.hintUsedThisQuestion = true;
+        gameState.score = Math.max(0, gameState.score - HINT_COST);
+        updateScoreBadge();
+      }
+    }
+
+    function handleInitialHint() {
+      if (gameState.finished || gameState.advancing) return;
+      gameState.initialHintShown = true;
+      consumeHintPenaltyIfNeeded();
+      renderHintBox();
+    }
+
+    function handleFinalHint() {
+      if (gameState.finished || gameState.advancing) return;
+      gameState.finalHintShown = true;
+      consumeHintPenaltyIfNeeded();
+      renderHintBox();
+    }
+
+    /**
+     * 連接手機／電腦喇叭以普通話發聲示範目前題目漢字
+     */
+    function speakCurrentHanzi() {
+      if (gameState.finished) return;
+      const q = gameState.questions[gameState.currentIndex];
+      if (!q) return;
+
+      if (!("speechSynthesis" in window)) {
+        showBanner("此瀏覽器不支援語音合成功能，請使用支援 Web Speech API 的瀏覽器。", "warn");
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(q.hanzi);
+        utter.lang = "zh-CN";
+        utter.rate = 0.88;
+
+        const voices = window.speechSynthesis.getVoices();
+        const zhVoice = voices.find((v) => /zh[-_]?CN|cmn|Mandarin/i.test(v.lang));
+        if (zhVoice) utter.voice = zhVoice;
+
+        utter.onstart = () => {
+          dom.btnSound.classList.add("audio-playing");
+          dom.soundStatusSub.textContent = "發聲中...";
+        };
+        utter.onend = () => {
+          dom.btnSound.classList.remove("audio-playing");
+          dom.soundStatusSub.textContent = "普通話";
+        };
+        utter.onerror = () => {
+          dom.btnSound.classList.remove("audio-playing");
+          dom.soundStatusSub.textContent = "普通話";
+        };
+
+        window.speechSynthesis.speak(utter);
+      } catch (_) {
+        dom.btnSound.classList.remove("audio-playing");
+        dom.soundStatusSub.textContent = "普通話";
+      }
+    }
+
+    function showBanner(message, type) {
+      dom.feedbackBanner.classList.remove("hidden");
+      const styleMap = {
+        ok: "bg-emerald-50 border-emerald-200 text-emerald-900",
+        err: "bg-rose-50 border-rose-200 text-rose-900",
+        warn: "bg-amber-50 border-amber-200 text-amber-900"
+      };
+      dom.feedbackBanner.className = `rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium border feedback-pop ${styleMap[type] || styleMap.warn}`;
+      dom.feedbackBanner.textContent = message;
+    }
+
+    function clearErrorTimeout() {
+      if (gameState.errorTimeoutId) {
+        clearTimeout(gameState.errorTimeoutId);
+        gameState.errorTimeoutId = null;
+      }
+    }
+
+    /**
+     * 顯示錯誤訊息並停留 3 秒（3000ms），期間鎖定重複提交
+     */
+    function showErrorForThreeSeconds(message, afterThreeSecondsCallback) {
+      clearErrorTimeout();
+      gameState.advancing = true;
+      dom.pinyinInput.disabled = true;
+      dom.btnSubmit.disabled = true;
+      showBanner(message, "err");
+
+      gameState.errorTimeoutId = setTimeout(() => {
+        gameState.errorTimeoutId = null;
+        if (gameState.finished) return;
+        gameState.advancing = false;
+        if (typeof afterThreeSecondsCallback === "function") {
+          afterThreeSecondsCallback();
+        } else {
+          dom.pinyinInput.disabled = false;
+          dom.btnSubmit.disabled = false;
+          dom.feedbackBanner.classList.add("hidden");
+          dom.feedbackBanner.textContent = "";
+          focusInputSmoothly();
+        }
+      }, 3000);
+    }
+
+    function renderQuestion() {
+      clearErrorTimeout();
+      const q = gameState.questions[gameState.currentIndex];
+      if (!q) return;
+
+      const idxNum = gameState.currentIndex + 1;
+      dom.questionCounter.textContent = `第 ${idxNum} / ${TOTAL_QUESTIONS} 題`;
+      dom.progressBar.style.width = `${(idxNum / TOTAL_QUESTIONS) * 100}%`;
+
+      dom.tableBadge.textContent = q.table;
+      dom.groupBadge.textContent = q.rimeGroup;
+      dom.targetHanzi.textContent = q.hanzi;
+
+      gameState.initialHintShown = false;
+      gameState.finalHintShown = false;
+      gameState.hintUsedThisQuestion = false;
+      gameState.selectedTone = 0;
+      syncToneButtonsUI();
+      renderHintBox();
+
+      dom.pinyinInput.value = "";
+      dom.pinyinInput.disabled = false;
+      dom.btnSubmit.disabled = false;
+      dom.feedbackBanner.classList.add("hidden");
+      dom.feedbackBanner.textContent = "";
+
+      updateScoreBadge();
+      setTimeout(() => {
+        focusInputSmoothly();
+      }, 60);
+    }
+
+    /**
+     * 提交作答：要求輸入聲調，並同時比對拼音字母與聲調；若顯示錯誤則停留 3 秒
+     */
+    function submitAnswer() {
+      if (gameState.finished || gameState.advancing) return;
+
+      const rawVal = dom.pinyinInput.value.trim();
+      const parsed = parseUserInput(rawVal);
+
+      if (parsed.empty) {
+        showErrorForThreeSeconds("請先輸入拼音字母及聲調再按「提交」。（錯誤提示停留 3 秒）");
+        return;
+      }
+
+      if (!parsed.hasTone) {
+        showErrorForThreeSeconds(
+          "作答時需輸入聲調！請點按一至四聲按掣，或在拼音中加入聲調符號／尾碼數字 1–4。（錯誤提示停留 3 秒）"
+        );
+        return;
+      }
+
+      const q = gameState.questions[gameState.currentIndex];
+      const lettersOk = parsed.base === q.basePinyin;
+      const toneOk = parsed.tone === q.tone;
+      const isCorrect = lettersOk && toneOk;
+
+      let earned = 0;
+      if (isCorrect) {
+        earned = Math.max(0, POINTS_PER_QUESTION - (gameState.hintUsedThisQuestion ? HINT_COST : 0));
+        gameState.score += earned;
+      }
+
+      gameState.records.push({
+        num: gameState.currentIndex + 1,
+        hanzi: q.hanzi,
+        expectedPinyin: q.pinyin,
+        expectedTone: q.tone,
+        userInput: rawVal,
+        userTone: parsed.tone,
+        lettersOk,
+        toneOk,
+        isCorrect,
+        earned
+      });
+
+      updateScoreBadge();
+
+      if (isCorrect) {
+        gameState.advancing = true;
+        dom.pinyinInput.disabled = true;
+        dom.btnSubmit.disabled = true;
+        showBanner(`✓ 正確！「${q.hanzi}」為 ${q.pinyin}（第 ${q.tone} 聲，+${earned} 分）`, "ok");
+
+        setTimeout(() => {
+          if (gameState.finished) return;
+          gameState.advancing = false;
+          if (gameState.currentIndex + 1 >= TOTAL_QUESTIONS) {
+            endGame("已完成全部 50 題");
+          } else {
+            gameState.currentIndex += 1;
+            renderQuestion();
+          }
+        }, 900);
+        return;
+      }
+
+      let errMsg = "";
+      if (lettersOk && !toneOk) {
+        errMsg = `✕ 聲調有誤！字母「${q.basePinyin}」正確，但「${q.hanzi}」為第 ${q.tone} 聲（${q.pinyin}），你輸入第 ${parsed.tone} 聲。`;
+      } else if (!lettersOk && toneOk) {
+        errMsg = `✕ 拼音字母有誤！聲調正確（第 ${q.tone} 聲），但「${q.hanzi}」正確拼音為 ${q.pinyin}。`;
+      } else {
+        errMsg = `✕ 未答對。「${q.hanzi}」正確拼音為 ${q.pinyin}（第 ${q.tone} 聲，你輸入「${rawVal}」）。`;
+      }
+
+      showErrorForThreeSeconds(errMsg, () => {
+        if (gameState.currentIndex + 1 >= TOTAL_QUESTIONS) {
+          endGame("已完成全部 50 題");
+        } else {
+          gameState.currentIndex += 1;
+          renderQuestion();
+        }
+      });
+    }
+
+    function openScoreModal() {
+      const answered = gameState.records.length;
+      const correct = gameState.records.filter((r) => r.isCorrect).length;
+      const acc = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+
+      dom.modalScoreVal.textContent = String(gameState.score);
+      dom.modalAnsweredVal.textContent = `${answered} / ${TOTAL_QUESTIONS}`;
+      dom.modalAccuracyVal.textContent = `${acc}%`;
+      dom.modalTimeVal.textContent = formatClock(gameState.remainingSeconds);
+      dom.scoreModal.classList.remove("hidden");
+    }
+
+    function closeScoreModal() {
+      dom.scoreModal.classList.add("hidden");
+    }
+
+    function endGame(reasonText) {
+      if (gameState.finished) return;
+      gameState.finished = true;
+      clearErrorTimeout();
+      if (gameState.timerId) {
+        clearInterval(gameState.timerId);
+        gameState.timerId = null;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      dom.pinyinInput.disabled = true;
+      dom.btnSubmit.disabled = true;
+      dom.gameView.classList.add("hidden");
+      dom.summaryView.classList.remove("hidden");
+
+      const answered = gameState.records.length;
+      const correct = gameState.records.filter((r) => r.isCorrect).length;
+      const acc = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+
+      dom.summaryReason.textContent = reasonText;
+      dom.summaryScore.textContent = String(gameState.score);
+      dom.summaryAccuracy.textContent = `${acc}%`;
+      dom.summaryAnswered.textContent = `${answered} / ${TOTAL_QUESTIONS}`;
+      dom.summaryDetail.textContent = `本回合共答對 ${correct} 題，用時 ${formatClock(TOTAL_SECONDS - gameState.remainingSeconds)}。`;
+      dom.summaryRecordCount.textContent = `${answered} 筆`;
+
+      if (answered === 0) {
+        dom.summaryReviewList.innerHTML = '<div class="py-4 text-center text-slate-400">尚未提交任何題目。</div>';
+      } else {
+        dom.summaryReviewList.innerHTML = gameState.records
+          .map((rec) => {
+            const badge = rec.isCorrect
+              ? `<span class="text-emerald-700 font-semibold">✓ +${rec.earned}分</span>`
+              : `<span class="text-rose-700 font-semibold">✕ 0分</span>`;
+            const toneNote = rec.isCorrect
+              ? `第${rec.expectedTone}聲`
+              : `應第${rec.expectedTone}聲 / 你第${rec.userTone}聲`;
+            return `
+              <div class="py-2 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-slate-400 tabular-nums w-6">${rec.num}.</span>
+                  <span class="text-base font-bold text-slate-900">${rec.hanzi}</span>
+                  <span class="truncate text-slate-700">
+                    <strong>${rec.expectedPinyin}</strong>
+                    <span class="text-slate-500">(${toneNote})</span>
+                    <span class="text-slate-400">｜輸入：${escapeHtml(rec.userInput)}</span>
+                  </span>
+                </div>
+                <div class="shrink-0">${badge}</div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    function startCountdown() {
+      if (gameState.timerId) clearInterval(gameState.timerId);
+      dom.timerDisplay.textContent = formatClock(gameState.remainingSeconds);
+      dom.timerDisplay.classList.remove("text-rose-600");
+
+      gameState.timerId = setInterval(() => {
+        gameState.remainingSeconds -= 1;
+        dom.timerDisplay.textContent = formatClock(gameState.remainingSeconds);
+
+        if (gameState.remainingSeconds <= 30) {
+          dom.timerDisplay.classList.add("text-rose-600");
+        }
+
+        if (gameState.remainingSeconds <= 0) {
+          endGame("5 分鐘時間到");
+        }
+      }, 1000);
+    }
+
+    function initGame() {
+      clearErrorTimeout();
+      if (gameState.timerId) clearInterval(gameState.timerId);
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      gameState = {
+        questions: create50Questions(),
+        currentIndex: 0,
+        score: 0,
+        remainingSeconds: TOTAL_SECONDS,
+        timerId: null,
+        errorTimeoutId: null,
+        finished: false,
+        advancing: false,
+        isComposing: false,
+        initialHintShown: false,
+        finalHintShown: false,
+        hintUsedThisQuestion: false,
+        selectedTone: 0,
+        records: []
+      };
+
+      dom.summaryView.classList.add("hidden");
+      dom.gameView.classList.remove("hidden");
+      closeScoreModal();
+
+      renderQuestion();
+      startCountdown();
+    }
+
+    function escapeHtml(text) {
+      return String(text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 追蹤手機／電腦中文輸入法組字狀態
+    dom.pinyinInput.addEventListener("compositionstart", () => {
+      gameState.isComposing = true;
+    });
+
+    dom.pinyinInput.addEventListener("compositionend", () => {
+      gameState.isComposing = false;
+    });
+
+    // 綁定 4 個聲調按掣（使用 click 並配合 touch-action: manipulation 確保 iOS/Android 穩定觸發）
+    dom.toneButtonsGrid.querySelectorAll(".tone-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const t = parseInt(btn.dataset.tone, 10);
+        applyToneToInput(t);
+      });
+    });
+
+    // 綁定底部 5 個核心按掣與彈窗事件
+    dom.btnScore.addEventListener("click", (e) => {
+      e.preventDefault();
+      openScoreModal();
+    });
+
+    dom.closeScoreModalBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeScoreModal();
+    });
+
+    dom.scoreModal.addEventListener("click", (e) => {
+      if (e.target === dom.scoreModal) closeScoreModal();
+    });
+
+    dom.btnInitialHint.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleInitialHint();
+    });
+
+    dom.btnFinalHint.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleFinalHint();
+    });
+
+    dom.btnSound.addEventListener("click", (e) => {
+      e.preventDefault();
+      speakCurrentHanzi();
+    });
+
+    dom.btnSubmit.addEventListener("click", (e) => {
+      e.preventDefault();
+      submitAnswer();
+    });
+
+    dom.clearInputBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (gameState.finished || gameState.advancing) return;
+      dom.pinyinInput.value = "";
+      gameState.selectedTone = 0;
+      syncToneButtonsUI();
+      focusInputSmoothly();
+    });
+
+    dom.pinyinInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !gameState.isComposing) {
+        e.preventDefault();
+        submitAnswer();
+      }
+    });
+
+    dom.restartTopBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      initGame();
+    });
+
+    dom.playAgainBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      initGame();
+    });
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+    }
+
+    initGame();
+  </script>
+</body>
+</html>
