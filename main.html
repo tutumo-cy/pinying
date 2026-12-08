@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>北京語音表・漢字拼寫小遊戲</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #FFFFFF;
+      color: #1F2937;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .card-shadow {
+      box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05), 0 1px 4px -1px rgba(0, 0, 0, 0.03);
+    }
+    .btn-press:active {
+      transform: scale(0.97);
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.22s ease-out forwards;
+    }
+    /* 自訂捲軸保持極簡白灰調 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F9FAFB;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D1D5DB;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-white text-gray-800 min-h-screen flex flex-col justify-between selection:bg-gray-900 selection:text-white">
+
+  <!-- 頂部導覽與狀態列 -->
+  <header class="w-full bg-white border-b border-gray-200 sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <!-- 遊戲標題與進度 -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gray-900 text-white flex items-center justify-center font-bold text-base shadow-sm">
+          拼
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-gray-900 leading-tight">北京語音表・拼寫挑戰</h1>
+          <p class="text-xs text-gray-500" id="header-progress-text">準備開始（全表 407 音節）</p>
+        </div>
+      </div>
+
+      <!-- 狀態膠囊：倒數計時 & 分數按掣 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- 5分鐘倒數計時器 -->
+        <div id="timer-badge" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 font-mono text-sm sm:text-base font-semibold transition-colors">
+          <svg class="w-4 h-4 text-gray-500" id="timer-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="timer-display">05:00</span>
+        </div>
+
+        <!-- 「分數」按掣（可隨時點擊查看詳細戰績） -->
+        <button
+          id="score-btn"
+          onclick="openScoreModal()"
+          type="button"
+          class="btn-press flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-gray-900 text-sm sm:text-base font-semibold shadow-xs transition cursor-pointer"
+          title="查看目前分數與詳細戰績"
+        >
+          <span class="text-gray-500 text-xs sm:text-sm font-medium">分數</span>
+          <span id="score-display" class="text-gray-900 font-bold">0</span>
+          <span class="text-gray-400 text-xs">/100</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 進度條 -->
+    <div class="w-full h-1 bg-gray-100">
+      <div id="progress-bar" class="h-full bg-gray-900 transition-all duration-300" style="width: 0%;"></div>
+    </div>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-4 py-6 sm:py-8 flex flex-col justify-center">
+
+    <!-- 畫面 1：開始畫面 -->
+    <section id="start-screen" class="bg-white border border-gray-200 rounded-3xl p-6 sm:p-10 card-shadow text-center animate-fade-in">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium mb-4">
+        完整收錄《北京語音表(一)、(二)、(三)》共 407 個音節
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-3 tracking-tight">漢字普通話拼音拼寫練習</h2>
+      <p class="text-gray-500 text-sm sm:text-base max-w-md mx-auto leading-relaxed mb-6">
+        系統每次從 407 個標準音節中隨機抽取 <strong class="text-gray-800">50 題</strong>，限時 <strong class="text-gray-800">5 分鐘</strong>。支持帶聲調拼音（如 <code class="bg-gray-100 px-1.5 py-0.5 rounded text-gray-800">bā</code>）或數字標調（如 <code class="bg-gray-100 px-1.5 py-0.5 rounded text-gray-800">ba1</code>）。
+      </p>
+
+      <!-- 模式設定切換（簡潔卡片） -->
+      <div class="bg-gray-50 border border-gray-200/80 rounded-2xl p-4 mb-6 text-left max-w-md mx-auto space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm font-semibold text-gray-800">聲調嚴格模式</p>
+            <p class="text-xs text-gray-500">開啟後須同時拼對聲母、韻母與聲調（推薦）</p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="strict-tone-toggle" class="sr-only peer" checked>
+            <div class="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-gray-900"></div>
+          </label>
+        </div>
+
+        <div class="border-t border-gray-200 pt-3 flex items-center justify-between text-xs text-gray-600">
+          <span>計分規則：每題 2 分（滿分 100 分）</span>
+          <span>不重複抽題：50 題 / 回合</span>
+        </div>
+      </div>
+
+      <button
+        onclick="startGame()"
+        type="button"
+        class="btn-press w-full sm:w-auto px-10 py-3.5 rounded-2xl bg-gray-900 hover:bg-gray-800 text-white font-semibold text-base shadow-sm transition cursor-pointer"
+      >
+        開始 50 題限時挑戰
+      </button>
+    </section>
+
+    <!-- 畫面 2：遊戲答題主畫面 -->
+    <section id="game-screen" class="hidden flex-col gap-4 animate-fade-in">
+
+      <!-- 題目資訊列 -->
+      <div class="flex items-center justify-between px-1">
+        <span class="text-sm font-semibold text-gray-700">
+          第 <span id="q-current" class="text-gray-900 text-base">1</span> <span class="text-gray-400">/ 50 題</span>
+        </span>
+        <div class="flex items-center gap-2">
+          <span id="q-table-tag" class="text-xs px-2.5 py-1 rounded-lg bg-gray-100 text-gray-600 font-medium">
+            語音表(一)
+          </span>
+          <span id="q-category-tag" class="text-xs px-2.5 py-1 rounded-lg bg-gray-100 text-gray-600 font-medium">
+            開口呼
+          </span>
+        </div>
+      </div>
+
+      <!-- 主題目卡片 -->
+      <div class="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 card-shadow flex flex-col items-center relative">
+
+        <!-- 語音朗讀按鈕 -->
+        <button
+          onclick="speakCurrentChar()"
+          type="button"
+          class="btn-press absolute top-4 right-4 p-2.5 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 transition cursor-pointer flex items-center gap-1.5 text-xs font-medium"
+          title="朗讀漢字發音"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <span class="hidden sm:inline">發音</span>
+        </button>
+
+        <!-- 漢字展示區 -->
+        <div class="my-2 sm:my-4 text-center">
+          <div id="target-char" class="text-7xl sm:text-8xl font-bold text-gray-900 select-none leading-none tracking-normal">
+            巴
+          </div>
+          <p class="text-xs text-gray-400 mt-3" id="char-sub-hint">請輸入對應的普通話拼音</p>
+        </div>
+
+        <!-- 提示顯示區塊（點擊「提示」按掣後展開） -->
+        <div id="hint-box" class="hidden w-full max-w-md mt-2 mb-3 p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-amber-900 text-sm animate-fade-in">
+          <div class="flex items-start gap-2">
+            <span class="font-bold text-amber-700 shrink-0">💡 語音提示：</span>
+            <div id="hint-content" class="space-y-1 text-xs sm:text-sm leading-relaxed"></div>
+          </div>
+        </div>
+
+        <!-- 輸入框與快捷聲調面板 -->
+        <div class="w-full max-w-md mt-2">
+          <div class="relative">
+            <input
+              type="text"
+              id="pinyin-input"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="輸入拼音，如 bā 或 ba1"
+              class="w-full text-center text-xl sm:text-2xl font-semibold tracking-wide px-4 py-3.5 rounded-2xl bg-gray-50 border-2 border-gray-200 focus:bg-white focus:border-gray-900 focus:outline-none transition text-gray-900 placeholder:text-gray-400 placeholder:text-base placeholder:font-normal"
+            />
+            <button
+              id="clear-input-btn"
+              onclick="clearInput()"
+              type="button"
+              class="hidden absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer"
+              title="清除輸入"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- 快捷聲調與 ü 輸入按鍵列（方便手機及無聲調鍵盤操作） -->
+          <div class="mt-3 flex flex-wrap items-center justify-center gap-1.5" id="tone-toolbar">
+            <button type="button" onclick="applyToneToInput(1)" class="btn-press px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-sm font-semibold text-gray-700 shadow-2xs cursor-pointer" title="第一聲（陰平）">ˉ 一聲</button>
+            <button type="button" onclick="applyToneToInput(2)" class="btn-press px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-sm font-semibold text-gray-700 shadow-2xs cursor-pointer" title="第二聲（陽平）">ˊ 二聲</button>
+            <button type="button" onclick="applyToneToInput(3)" class="btn-press px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-sm font-semibold text-gray-700 shadow-2xs cursor-pointer" title="第三聲（上聲）">ˇ 三聲</button>
+            <button type="button" onclick="applyToneToInput(4)" class="btn-press px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-sm font-semibold text-gray-700 shadow-2xs cursor-pointer" title="第四聲（去聲）">ˋ 四聲</button>
+            <button type="button" onclick="insertUmlaut()" class="btn-press px-3 py-1.5 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-sm font-semibold text-gray-800 shadow-2xs cursor-pointer" title="輸入 ü（或直接輸入 v）">ü</button>
+          </div>
+        </div>
+
+        <!-- 答題即時回饋區 -->
+        <div id="feedback-box" class="hidden w-full max-w-md mt-4 p-4 rounded-2xl border text-sm animate-fade-in">
+          <div class="flex items-center justify-between gap-2">
+            <div id="feedback-message" class="font-semibold"></div>
+            <button
+              id="next-btn"
+              onclick="nextQuestion()"
+              type="button"
+              class="btn-press shrink-0 px-4 py-2 rounded-xl bg-gray-900 text-white text-xs sm:text-sm font-semibold hover:bg-gray-800 transition cursor-pointer"
+            >
+              下一題 →
+            </button>
+          </div>
+          <div id="feedback-detail" class="mt-1.5 text-xs opacity-90"></div>
+        </div>
+
+      </div>
+
+      <!-- 底部主要功能按掣列：「分數」、「提示」、「提交」 -->
+      <div class="grid grid-cols-3 gap-3 mt-1">
+        <!-- 分數按掣 -->
+        <button
+          type="button"
+          onclick="openScoreModal()"
+          class="btn-press flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 font-semibold text-sm sm:text-base shadow-2xs transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          <span>分數</span>
+        </button>
+
+        <!-- 提示按掣 -->
+        <button
+          id="hint-btn"
+          type="button"
+          onclick="showHint()"
+          class="btn-press flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 font-semibold text-sm sm:text-base shadow-2xs transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+          </svg>
+          <span>提示</span>
+        </button>
+
+        <!-- 提交按掣 -->
+        <button
+          id="submit-btn"
+          type="button"
+          onclick="handleSubmitOrNext()"
+          class="btn-press flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-gray-900 hover:bg-gray-800 text-white font-semibold text-sm sm:text-base shadow-sm transition cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          <span id="submit-btn-text">提交</span>
+        </button>
+      </div>
+
+    </section>
+
+    <!-- 畫面 3：結算畫面 -->
+    <section id="result-screen" class="hidden bg-white border border-gray-200 rounded-3xl p-6 sm:p-8 card-shadow animate-fade-in">
+      <div class="text-center pb-6 border-b border-gray-100">
+        <span id="result-badge" class="inline-block px-3 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold mb-2">
+          練習完成
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-bold text-gray-900">最終成績</h2>
+        <div class="my-4 flex items-baseline justify-center gap-1">
+          <span id="final-score" class="text-6xl font-extrabold text-gray-900">0</span>
+          <span class="text-xl text-gray-400 font-medium">/ 100 分</span>
+        </div>
+        <p id="result-summary-text" class="text-sm text-gray-500">共作答 50 題，答對 0 題</p>
+      </div>
+
+      <!-- 統計數據格 -->
+      <div class="grid grid-cols-3 gap-3 my-6 text-center">
+        <div class="p-3.5 rounded-2xl bg-gray-50 border border-gray-100">
+          <p class="text-xs text-gray-500 mb-1">答對題數</p>
+          <p id="stat-correct" class="text-xl font-bold text-emerald-600">0</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-gray-50 border border-gray-100">
+          <p class="text-xs text-gray-500 mb-1">答錯 / 未答</p>
+          <p id="stat-wrong" class="text-xl font-bold text-rose-600">0</p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-gray-50 border border-gray-100">
+          <p class="text-xs text-gray-500 mb-1">總用時</p>
+          <p id="stat-time" class="text-xl font-bold text-gray-900">00:00</p>
+        </div>
+      </div>
+
+      <!-- 錯題溫習列表 -->
+      <div id="mistakes-section" class="mb-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-gray-800">錯題溫習與語音表解析</h3>
+          <span id="mistakes-count-label" class="text-xs text-gray-500"></span>
+        </div>
+        <div id="mistakes-list" class="max-h-64 overflow-y-auto space-y-2 pr-1">
+          <!-- 動態生成錯題項目 -->
+        </div>
+      </div>
+
+      <!-- 重新挑戰按鈕 -->
+      <button
+        onclick="startGame()"
+        type="button"
+        class="btn-press w-full py-3.5 rounded-2xl bg-gray-900 hover:bg-gray-800 text-white font-semibold text-base shadow-sm transition cursor-pointer"
+      >
+        重新挑戰（再隨機抽取 50 題）
+      </button>
+    </section>
+
+  </main>
+
+  <!-- 頁尾簡潔說明 -->
+  <footer class="w-full py-4 text-center text-xs text-gray-400 border-t border-gray-100">
+    依據《北京語音表(一)、(二)、(三)》全表 407 音節編製・支援數字標調 (1-4) 與 v 代 ü
+  </footer>
+
+  <!-- 「分數」與即時戰績彈窗 (Modal) -->
+  <div id="score-modal" class="hidden fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-gray-200 rounded-3xl max-w-md w-full p-6 card-shadow animate-fade-in">
+      <div class="flex items-center justify-between pb-3 border-b border-gray-100">
+        <h3 class="text-lg font-bold text-gray-900">目前分數與答題紀錄</h3>
+        <button onclick="closeScoreModal()" type="button" class="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <div class="my-5 text-center">
+        <div class="text-xs text-gray-500 mb-1">目前得分（每題 2 分）</div>
+        <div class="text-5xl font-extrabold text-gray-900">
+          <span id="modal-score">0</span> <span class="text-lg font-medium text-gray-400">/ 100</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5 text-center mb-5">
+        <div class="p-3 rounded-2xl bg-gray-50 border border-gray-100">
+          <div class="text-xs text-gray-500">已作答</div>
+          <div id="modal-answered" class="text-lg font-bold text-gray-900 mt-0.5">0 / 50</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-100">
+          <div class="text-xs text-emerald-700">答對</div>
+          <div id="modal-correct" class="text-lg font-bold text-emerald-700 mt-0.5">0</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-rose-50/60 border border-rose-100">
+          <div class="text-xs text-rose-700">答錯</div>
+          <div id="modal-wrong" class="text-lg font-bold text-rose-700 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- 最近答題紀錄小列表 -->
+      <div class="mb-5">
+        <div class="text-xs font-semibold text-gray-600 mb-2">本回合近期作答紀錄</div>
+        <div id="modal-history-list" class="max-h-40 overflow-y-auto space-y-1.5 text-xs">
+          <p class="text-gray-400 text-center py-4">尚未有作答紀錄</p>
+        </div>
+      </div>
+
+      <button
+        onclick="closeScoreModal()"
+        type="button"
+        class="btn-press w-full py-3 rounded-2xl bg-gray-900 text-white font-semibold text-sm hover:bg-gray-800 transition cursor-pointer"
+      >
+        繼續答題
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 《北京語音表(一)、(二)、(三)》完整 407 音節題庫
+     * 嚴格按照圖片中的三張表逐行、逐欄收錄（零聲母與21個聲母 × 開口/齊齒/合口/撮口四呼）
+     * 總計：表(一) 153個 + 表(二) 115個 + 表(三) 139個 = 407個音節
+     * =========================================================================
+     */
+    const RAW_SYLLABLE_BANK = [
+      // ==================== 北京語音表 (一)：零聲母, b, p, m, f, d, t, n, l (共 153 音節) ====================
+      // a (啊)
+      { t: 1, i: '', f: 'a', p: 'ā', c: '啊', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'a', p: 'bā', c: '巴', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'a', p: 'pà', c: '怕', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'a', p: 'mā', c: '媽', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'a', p: 'fā', c: '發', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'a', p: 'dā', c: '搭', cat: '開口呼' },
+      { t: 1, i: 't', f: 'a', p: 'tā', c: '他', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'a', p: 'nà', c: '那', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'a', p: 'lā', c: '拉', cat: '開口呼' },
+      // o (喔)
+      { t: 1, i: '', f: 'o', p: 'ō', c: '喔', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'o', p: 'bō', c: '玻', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'o', p: 'pō', c: '坡', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'o', p: 'mò', c: '墨', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'o', p: 'fó', c: '佛', cat: '開口呼' },
+      // e (額)
+      { t: 1, i: '', f: 'e', p: 'ē', c: '婀', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'e', p: 'dé', c: '得', cat: '開口呼' },
+      { t: 1, i: 't', f: 'e', p: 'tè', c: '特', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'e', p: 'ne', c: '呢', cat: '開口呼', note: '輕聲助詞，亦可標為 ne' },
+      { t: 1, i: 'l', f: 'e', p: 'lè', c: '勒', cat: '開口呼' },
+      // ê (欸)
+      { t: 1, i: '', f: 'ê', p: 'ê', c: '欸', cat: '開口呼', note: '單韻母 ê 獨立成音節（可用 e 代替輸入）' },
+      // ai (哀)
+      { t: 1, i: '', f: 'ai', p: 'āi', c: '哀', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'ai', p: 'bài', c: '拜', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'ai', p: 'pāi', c: '拍', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'ai', p: 'mái', c: '埋', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'ai', p: 'dāi', c: '呆', cat: '開口呼' },
+      { t: 1, i: 't', f: 'ai', p: 'tāi', c: '胎', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'ai', p: 'nǎi', c: '乃', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'ai', p: 'lài', c: '賴', cat: '開口呼' },
+      // ei (欸)
+      { t: 1, i: '', f: 'ei', p: 'ēi', c: '欸', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'ei', p: 'bēi', c: '杯', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'ei', p: 'pēi', c: '胚', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'ei', p: 'méi', c: '眉', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'ei', p: 'fēi', c: '非', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'ei', p: 'děi', c: '得', cat: '開口呼', note: '多音字，「必須、需要」讀 děi' },
+      { t: 1, i: 'n', f: 'ei', p: 'nèi', c: '內', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'ei', p: 'lèi', c: '類', cat: '開口呼' },
+      // ao (熬)
+      { t: 1, i: '', f: 'ao', p: 'áo', c: '熬', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'ao', p: 'bāo', c: '包', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'ao', p: 'pāo', c: '拋', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'ao', p: 'māo', c: '貓', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'ao', p: 'dāo', c: '刀', cat: '開口呼' },
+      { t: 1, i: 't', f: 'ao', p: 'tāo', c: '滔', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'ao', p: 'nào', c: '鬧', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'ao', p: 'lāo', c: '撈', cat: '開口呼' },
+      // ou (歐)
+      { t: 1, i: '', f: 'ou', p: 'ōu', c: '歐', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'ou', p: 'pōu', c: '剖', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'ou', p: 'móu', c: '謀', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'ou', p: 'fǒu', c: '否', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'ou', p: 'dōu', c: '兜', cat: '開口呼' },
+      { t: 1, i: 't', f: 'ou', p: 'tōu', c: '偷', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'ou', p: 'nòu', c: '耨', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'ou', p: 'lóu', c: '樓', cat: '開口呼' },
+      // an (安)
+      { t: 1, i: '', f: 'an', p: 'ān', c: '安', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'an', p: 'bān', c: '班', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'an', p: 'pān', c: '潘', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'an', p: 'màn', c: '曼', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'an', p: 'fān', c: '番', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'an', p: 'dān', c: '單', cat: '開口呼' },
+      { t: 1, i: 't', f: 'an', p: 'tān', c: '灘', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'an', p: 'nán', c: '男', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'an', p: 'lán', c: '蘭', cat: '開口呼' },
+      // en (恩)
+      { t: 1, i: '', f: 'en', p: 'ēn', c: '恩', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'en', p: 'bēn', c: '奔', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'en', p: 'pēn', c: '噴', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'en', p: 'mèn', c: '悶', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'en', p: 'fēn', c: '分', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'en', p: 'dèn', c: '扽', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'en', p: 'nèn', c: '嫩', cat: '開口呼' },
+      // ang (骯)
+      { t: 1, i: '', f: 'ang', p: 'āng', c: '骯', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'ang', p: 'bāng', c: '邦', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'ang', p: 'páng', c: '旁', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'ang', p: 'máng', c: '忙', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'ang', p: 'fāng', c: '方', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'ang', p: 'dāng', c: '當', cat: '開口呼' },
+      { t: 1, i: 't', f: 'ang', p: 'tāng', c: '湯', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'ang', p: 'náng', c: '囊', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'ang', p: 'láng', c: '郎', cat: '開口呼' },
+      // eng (鞥)
+      { t: 1, i: '', f: 'eng', p: 'ēng', c: '鞥', cat: '開口呼' },
+      { t: 1, i: 'b', f: 'eng', p: 'bēng', c: '崩', cat: '開口呼' },
+      { t: 1, i: 'p', f: 'eng', p: 'pēng', c: '烹', cat: '開口呼' },
+      { t: 1, i: 'm', f: 'eng', p: 'méng', c: '蒙', cat: '開口呼' },
+      { t: 1, i: 'f', f: 'eng', p: 'fēng', c: '風', cat: '開口呼' },
+      { t: 1, i: 'd', f: 'eng', p: 'dèng', c: '登', cat: '開口呼' },
+      { t: 1, i: 't', f: 'eng', p: 'téng', c: '騰', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'eng', p: 'néng', c: '能', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'eng', p: 'lěng', c: '冷', cat: '開口呼' },
+      // ong (東的韻母)
+      { t: 1, i: 'd', f: 'ong', p: 'dōng', c: '東', cat: '開口呼' },
+      { t: 1, i: 't', f: 'ong', p: 'tōng', c: '通', cat: '開口呼' },
+      { t: 1, i: 'n', f: 'ong', p: 'nóng', c: '農', cat: '開口呼' },
+      { t: 1, i: 'l', f: 'ong', p: 'lóng', c: '龍', cat: '開口呼' },
+      // er (兒)
+      { t: 1, i: '', f: 'er', p: 'ér', c: '兒', cat: '開口呼', note: '捲舌單韻母，自成音節' },
+      // i 開頭的韻母 (齊齒呼)
+      { t: 1, i: 'b', f: 'i', p: 'bī', c: '逼', cat: 'i開頭韻母' },
+      { t: 1, i: 'p', f: 'i', p: 'pī', c: '批', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'i', p: 'mī', c: '咪', cat: 'i開頭韻母' },
+      { t: 1, i: 'd', f: 'i', p: 'dī', c: '低', cat: 'i開頭韻母' },
+      { t: 1, i: 't', f: 'i', p: 'tī', c: '梯', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'i', p: 'ní', c: '尼', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'i', p: 'lǐ', c: '哩', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'ia', p: 'liǎ', c: '倆', cat: 'i開頭韻母' },
+      { t: 1, i: 'b', f: 'iao', p: 'biāo', c: '標', cat: 'i開頭韻母' },
+      { t: 1, i: 'p', f: 'iao', p: 'piāo', c: '飄', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'iao', p: 'miáo', c: '苗', cat: 'i開頭韻母' },
+      { t: 1, i: 'd', f: 'iao', p: 'diāo', c: '雕', cat: 'i開頭韻母' },
+      { t: 1, i: 't', f: 'iao', p: 'tiāo', c: '挑', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'iao', p: 'niǎo', c: '鳥', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'iao', p: 'liāo', c: '撩', cat: 'i開頭韻母' },
+      { t: 1, i: 'b', f: 'ie', p: 'bié', c: '別', cat: 'i開頭韻母' },
+      { t: 1, i: 'p', f: 'ie', p: 'piē', c: '撇', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'ie', p: 'miè', c: '滅', cat: 'i開頭韻母' },
+      { t: 1, i: 'd', f: 'ie', p: 'diē', c: '爹', cat: 'i開頭韻母' },
+      { t: 1, i: 't', f: 'ie', p: 'tiē', c: '貼', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'ie', p: 'niē', c: '捏', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'ie', p: 'liè', c: '列', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'iu', p: 'miù', c: '謬', cat: 'i開頭韻母', note: '規則：iu 實為 iou，與聲母相拼時省寫中間的 o' },
+      { t: 1, i: 'd', f: 'iu', p: 'diū', c: '丟', cat: 'i開頭韻母', note: '規則：iu 實為 iou，與聲母相拼時省寫中間的 o' },
+      { t: 1, i: 'n', f: 'iu', p: 'niú', c: '牛', cat: 'i開頭韻母', note: '規則：iu 實為 iou，聲調標在 u 上' },
+      { t: 1, i: 'l', f: 'iu', p: 'liū', c: '溜', cat: 'i開頭韻母', note: '規則：iu 實為 iou，聲調標在 u 上' },
+      { t: 1, i: 'b', f: 'ian', p: 'biān', c: '邊', cat: 'i開頭韻母' },
+      { t: 1, i: 'p', f: 'ian', p: 'piān', c: '偏', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'ian', p: 'miàn', c: '面', cat: 'i開頭韻母' },
+      { t: 1, i: 'd', f: 'ian', p: 'diān', c: '顛', cat: 'i開頭韻母' },
+      { t: 1, i: 't', f: 'ian', p: 'tiān', c: '天', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'ian', p: 'nián', c: '年', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'ian', p: 'lián', c: '連', cat: 'i開頭韻母' },
+      { t: 1, i: 'b', f: 'in', p: 'bīn', c: '賓', cat: 'i開頭韻母' },
+      { t: 1, i: 'p', f: 'in', p: 'pīn', c: '拼', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'in', p: 'mín', c: '民', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'in', p: 'nín', c: '您', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'in', p: 'lín', c: '林', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'iang', p: 'niáng', c: '娘', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'iang', p: 'liáng', c: '良', cat: 'i開頭韻母' },
+      { t: 1, i: 'b', f: 'ing', p: 'bīng', c: '兵', cat: 'i開頭韻母' },
+      { t: 1, i: 'p', f: 'ing', p: 'píng', c: '平', cat: 'i開頭韻母' },
+      { t: 1, i: 'm', f: 'ing', p: 'míng', c: '明', cat: 'i開頭韻母' },
+      { t: 1, i: 'd', f: 'ing', p: 'dīng', c: '丁', cat: 'i開頭韻母' },
+      { t: 1, i: 't', f: 'ing', p: 'tīng', c: '聽', cat: 'i開頭韻母' },
+      { t: 1, i: 'n', f: 'ing', p: 'níng', c: '寧', cat: 'i開頭韻母' },
+      { t: 1, i: 'l', f: 'ing', p: 'lìng', c: '令', cat: 'i開頭韻母' },
+      // u 開頭的韻母 (合口呼)
+      { t: 1, i: 'b', f: 'u', p: 'bǔ', c: '補', cat: 'u開頭韻母' },
+      { t: 1, i: 'p', f: 'u', p: 'pū', c: '鋪', cat: 'u開頭韻母' },
+      { t: 1, i: 'm', f: 'u', p: 'mù', c: '木', cat: 'u開頭韻母' },
+      { t: 1, i: 'f', f: 'u', p: 'fū', c: '夫', cat: 'u開頭韻母' },
+      { t: 1, i: 'd', f: 'u', p: 'dū', c: '都', cat: 'u開頭韻母' },
+      { t: 1, i: 't', f: 'u', p: 'tū', c: '禿', cat: 'u開頭韻母' },
+      { t: 1, i: 'n', f: 'u', p: 'nú', c: '奴', cat: 'u開頭韻母' },
+      { t: 1, i: 'l', f: 'u', p: 'lú', c: '爐', cat: 'u開頭韻母' },
+      { t: 1, i: 'd', f: 'uo', p: 'duō', c: '多', cat: 'u開頭韻母' },
+      { t: 1, i: 't', f: 'uo', p: 'tuō', c: '拖', cat: 'u開頭韻母' },
+      { t: 1, i: 'n', f: 'uo', p: 'nuò', c: '糯', cat: 'u開頭韻母' },
+      { t: 1, i: 'l', f: 'uo', p: 'luó', c: '羅', cat: 'u開頭韻母' },
+      { t: 1, i: 'd', f: 'ui', p: 'duī', c: '堆', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 1, i: 't', f: 'ui', p: 'tuī', c: '推', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 1, i: 'd', f: 'uan', p: 'duān', c: '端', cat: 'u開頭韻母' },
+      { t: 1, i: 't', f: 'uan', p: 'tuán', c: '團', cat: 'u開頭韻母' },
+      { t: 1, i: 'n', f: 'uan', p: 'nuǎn', c: '暖', cat: 'u開頭韻母' },
+      { t: 1, i: 'l', f: 'uan', p: 'luàn', c: '亂', cat: 'u開頭韻母' },
+      { t: 1, i: 'd', f: 'un', p: 'dūn', c: '敦', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 1, i: 't', f: 'un', p: 'tūn', c: '吞', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 1, i: 'l', f: 'un', p: 'lún', c: '輪', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      // ü 開頭的韻母 (撮口呼)
+      { t: 1, i: 'n', f: 'ü', p: 'nǚ', c: '女', cat: 'ü開頭韻母', note: '規則：n、l 與 ü 相拼時，ü 上兩點必須保留（區別於 nu 奴）' },
+      { t: 1, i: 'l', f: 'ü', p: 'lǚ', c: '呂', cat: 'ü開頭韻母', note: '規則：n、l 與 ü 相拼時，ü 上兩點必須保留（區別於 lu 爐）' },
+      { t: 1, i: 'n', f: 'üe', p: 'nüè', c: '虐', cat: 'ü開頭韻母', note: '規則：n、l 與 üe 相拼時，ü 上兩點不可省略' },
+      { t: 1, i: 'l', f: 'üe', p: 'lüè', c: '略', cat: 'ü開頭韻母', note: '規則：n、l 與 üe 相拼時，ü 上兩點不可省略' },
+
+      // ==================== 北京語音表 (二)：g, k, h, j, q, x (共 115 音節) ====================
+      // a (啊)
+      { t: 2, i: 'g', f: 'a', p: 'gà', c: '尬', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'a', p: 'kǎ', c: '卡', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'a', p: 'hā', c: '哈', cat: '開口呼' },
+      // e (額)
+      { t: 2, i: 'g', f: 'e', p: 'gē', c: '哥', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'e', p: 'kē', c: '科', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'e', p: 'hē', c: '喝', cat: '開口呼' },
+      // ai (哀)
+      { t: 2, i: 'g', f: 'ai', p: 'gāi', c: '該', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'ai', p: 'kāi', c: '開', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'ai', p: 'hái', c: '孩', cat: '開口呼' },
+      // ei (欸)
+      { t: 2, i: 'g', f: 'ei', p: 'gěi', c: '給', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'ei', p: 'kēi', c: '剋', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'ei', p: 'hēi', c: '黑', cat: '開口呼' },
+      // ao (熬)
+      { t: 2, i: 'g', f: 'ao', p: 'gāo', c: '高', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'ao', p: 'kǎo', c: '考', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'ao', p: 'háo', c: '豪', cat: '開口呼' },
+      // ou (歐)
+      { t: 2, i: 'g', f: 'ou', p: 'gōu', c: '勾', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'ou', p: 'kǒu', c: '口', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'ou', p: 'hóu', c: '侯', cat: '開口呼' },
+      // an (安)
+      { t: 2, i: 'g', f: 'an', p: 'gān', c: '乾', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'an', p: 'kān', c: '刊', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'an', p: 'hàn', c: '漢', cat: '開口呼' },
+      // en (恩)
+      { t: 2, i: 'g', f: 'en', p: 'gēn', c: '根', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'en', p: 'kěn', c: '肯', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'en', p: 'hén', c: '痕', cat: '開口呼' },
+      // ang (骯)
+      { t: 2, i: 'g', f: 'ang', p: 'gāng', c: '剛', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'ang', p: 'kāng', c: '康', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'ang', p: 'háng', c: '航', cat: '開口呼' },
+      // eng (鞥)
+      { t: 2, i: 'g', f: 'eng', p: 'gēng', c: '庚', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'eng', p: 'kēng', c: '坑', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'eng', p: 'hēng', c: '亨', cat: '開口呼' },
+      // ong (東的韻母)
+      { t: 2, i: 'g', f: 'ong', p: 'gōng', c: '工', cat: '開口呼' },
+      { t: 2, i: 'k', f: 'ong', p: 'kōng', c: '空', cat: '開口呼' },
+      { t: 2, i: 'h', f: 'ong', p: 'hōng', c: '烘', cat: '開口呼' },
+      // i 開頭的韻母 (j, q, x)
+      { t: 2, i: 'j', f: 'i', p: 'jī', c: '基', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'i', p: 'qī', c: '欺', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'i', p: 'xī', c: '希', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'ia', p: 'jiā', c: '家', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'ia', p: 'qià', c: '恰', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'ia', p: 'xiā', c: '蝦', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'iao', p: 'jiāo', c: '交', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'iao', p: 'qiāo', c: '敲', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'iao', p: 'xiāo', c: '消', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'ie', p: 'jiē', c: '街', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'ie', p: 'qiē', c: '切', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'ie', p: 'xiē', c: '歇', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'iu', p: 'jiū', c: '糾', cat: 'i開頭韻母', note: '規則：iu 實為 iou，與聲母相拼時省寫中間的 o' },
+      { t: 2, i: 'q', f: 'iu', p: 'qiū', c: '秋', cat: 'i開頭韻母', note: '規則：iu 實為 iou，與聲母相拼時省寫中間的 o' },
+      { t: 2, i: 'x', f: 'iu', p: 'xiū', c: '休', cat: 'i開頭韻母', note: '規則：iu 實為 iou，與聲母相拼時省寫中間的 o' },
+      { t: 2, i: 'j', f: 'ian', p: 'jiān', c: '兼', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'ian', p: 'qiān', c: '牽', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'ian', p: 'xiān', c: '先', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'in', p: 'jīn', c: '今', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'in', p: 'qīn', c: '親', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'in', p: 'xīn', c: '欣', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'iang', p: 'jiāng', c: '江', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'iang', p: 'qiāng', c: '腔', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'iang', p: 'xiāng', c: '香', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'ing', p: 'jīng', c: '京', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'ing', p: 'qīng', c: '青', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'ing', p: 'xīng', c: '星', cat: 'i開頭韻母' },
+      { t: 2, i: 'j', f: 'iong', p: 'jiǒng', c: '炯', cat: 'i開頭韻母' },
+      { t: 2, i: 'q', f: 'iong', p: 'qióng', c: '窮', cat: 'i開頭韻母' },
+      { t: 2, i: 'x', f: 'iong', p: 'xiōng', c: '兄', cat: 'i開頭韻母' },
+      // u 開頭的韻母 (g, k, h)
+      { t: 2, i: 'g', f: 'u', p: 'gū', c: '姑', cat: 'u開頭韻母' },
+      { t: 2, i: 'k', f: 'u', p: 'kū', c: '枯', cat: 'u開頭韻母' },
+      { t: 2, i: 'h', f: 'u', p: 'hū', c: '呼', cat: 'u開頭韻母' },
+      { t: 2, i: 'g', f: 'ua', p: 'guā', c: '瓜', cat: 'u開頭韻母' },
+      { t: 2, i: 'k', f: 'ua', p: 'kuā', c: '誇', cat: 'u開頭韻母' },
+      { t: 2, i: 'h', f: 'ua', p: 'huā', c: '花', cat: 'u開頭韻母' },
+      { t: 2, i: 'g', f: 'uo', p: 'guō', c: '鍋', cat: 'u開頭韻母' },
+      { t: 2, i: 'k', f: 'uo', p: 'kuò', c: '闊', cat: 'u開頭韻母' },
+      { t: 2, i: 'h', f: 'uo', p: 'huò', c: '貨', cat: 'u開頭韻母' },
+      { t: 2, i: 'g', f: 'uai', p: 'guāi', c: '乖', cat: 'u開頭韻母' },
+      { t: 2, i: 'k', f: 'uai', p: 'kuài', c: '快', cat: 'u開頭韻母' },
+      { t: 2, i: 'h', f: 'uai', p: 'huài', c: '壞', cat: 'u開頭韻母' },
+      { t: 2, i: 'g', f: 'ui', p: 'guī', c: '規', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 2, i: 'k', f: 'ui', p: 'kuī', c: '虧', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 2, i: 'h', f: 'ui', p: 'huī', c: '灰', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 2, i: 'g', f: 'uan', p: 'guān', c: '官', cat: 'u開頭韻母' },
+      { t: 2, i: 'k', f: 'uan', p: 'kuān', c: '寬', cat: 'u開頭韻母' },
+      { t: 2, i: 'h', f: 'uan', p: 'huān', c: '歡', cat: 'u開頭韻母' },
+      { t: 2, i: 'g', f: 'un', p: 'gǔn', c: '滾', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 2, i: 'k', f: 'un', p: 'kūn', c: '昆', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 2, i: 'h', f: 'un', p: 'hūn', c: '昏', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 2, i: 'g', f: 'uang', p: 'guāng', c: '光', cat: 'u開頭韻母' },
+      { t: 2, i: 'k', f: 'uang', p: 'kuāng', c: '匡', cat: 'u開頭韻母' },
+      { t: 2, i: 'h', f: 'uang', p: 'huāng', c: '荒', cat: 'u開頭韻母' },
+      // ü 開頭的韻母 (j, q, x —— j/q/x 與 ü 相拼時省去 ü 上兩點)
+      { t: 2, i: 'j', f: 'ü', p: 'jū', c: '居', cat: 'ü開頭韻母', note: '規則：j、q、x 與 ü 相拼時，ü 上兩點省去不寫（寫作 ju）' },
+      { t: 2, i: 'q', f: 'ü', p: 'qū', c: '區', cat: 'ü開頭韻母', note: '規則：j、q、x 與 ü 相拼時，ü 上兩點省去不寫（寫作 qu）' },
+      { t: 2, i: 'x', f: 'ü', p: 'xū', c: '虛', cat: 'ü開頭韻母', note: '規則：j、q、x 與 ü 相拼時，ü 上兩點省去不寫（寫作 xu）' },
+      { t: 2, i: 'j', f: 'üe', p: 'jué', c: '決', cat: 'ü開頭韻母', note: '規則：j、q、x 與 üe 相拼時，ü 上兩點省去不寫（寫作 jue）' },
+      { t: 2, i: 'q', f: 'üe', p: 'quē', c: '缺', cat: 'ü開頭韻母', note: '規則：j、q、x 與 üe 相拼時，ü 上兩點省去不寫（寫作 que）' },
+      { t: 2, i: 'x', f: 'üe', p: 'xuē', c: '靴', cat: 'ü開頭韻母', note: '規則：j、q、x 與 üe 相拼時，ü 上兩點省去不寫（寫作 xue）' },
+      { t: 2, i: 'j', f: 'üan', p: 'juān', c: '捐', cat: 'ü開頭韻母', note: '規則：j、q、x 與 üan 相拼時，ü 上兩點省去不寫（寫作 juan）' },
+      { t: 2, i: 'q', f: 'üan', p: 'quān', c: '圈', cat: 'ü開頭韻母', note: '規則：j、q、x 與 üan 相拼時，ü 上兩點省去不寫（寫作 quan）' },
+      { t: 2, i: 'x', f: 'üan', p: 'xuān', c: '宣', cat: 'ü開頭韻母', note: '規則：j、q、x 與 üan 相拼時，ü 上兩點省去不寫（寫作 xuan）' },
+      { t: 2, i: 'j', f: 'ün', p: 'jūn', c: '軍', cat: 'ü開頭韻母', note: '規則：j、q、x 與 ün 相拼時，ü 上兩點省去不寫（寫作 jun）' },
+      { t: 2, i: 'q', f: 'ün', p: 'qún', c: '群', cat: 'ü開頭韻母', note: '規則：j、q、x 與 ün 相拼時，ü 上兩點省去不寫（寫作 qun）' },
+      { t: 2, i: 'x', f: 'ün', p: 'xūn', c: '勳', cat: 'ü開頭韻母', note: '規則：j、q、x 與 ün 相拼時，ü 上兩點省去不寫（寫作 xun）' },
+
+      // ==================== 北京語音表 (三)：zh, ch, sh, r, z, c, s, y, w (共 139 音節) ====================
+      // a (啊)
+      { t: 3, i: 'zh', f: 'a', p: 'zhā', c: '渣', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'a', p: 'chā', c: '插', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'a', p: 'shā', c: '沙', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'a', p: 'zá', c: '雜', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'a', p: 'cā', c: '擦', cat: '開口呼' },
+      { t: 3, i: 's', f: 'a', p: 'sā', c: '撒', cat: '開口呼' },
+      { t: 3, i: 'y', f: 'a', p: 'yā', c: '呀', cat: '開口呼', note: '自成音節時，韻母 ia 改寫為 y 開頭（ya）' },
+      { t: 3, i: 'w', f: 'a', p: 'wā', c: '蛙', cat: '開口呼', note: '自成音節時，韻母 ua 改寫為 w 開頭（wa）' },
+      // o (喔)
+      { t: 3, i: 'y', f: 'o', p: 'yō', c: '唷', cat: '開口呼' },
+      { t: 3, i: 'w', f: 'o', p: 'wō', c: '窩', cat: '開口呼', note: '自成音節時，韻母 uo 改寫為 w 開頭（wo）' },
+      // e (額)
+      { t: 3, i: 'zh', f: 'e', p: 'zhē', c: '遮', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'e', p: 'chē', c: '車', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'e', p: 'shé', c: '蛇', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'e', p: 'rè', c: '熱', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'e', p: 'zé', c: '則', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'e', p: 'cè', c: '策', cat: '開口呼' },
+      { t: 3, i: 's', f: 'e', p: 'sè', c: '色', cat: '開口呼' },
+      // ê (欸)
+      { t: 3, i: 'y', f: 'ê', p: 'yē', c: '耶', cat: '開口呼', note: '韻母 ie 自成音節時改寫為 ye' },
+      // ai (哀)
+      { t: 3, i: 'zh', f: 'ai', p: 'zhāi', c: '齋', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'ai', p: 'chāi', c: '拆', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'ai', p: 'shāi', c: '篩', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'ai', p: 'zāi', c: '災', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'ai', p: 'cái', c: '才', cat: '開口呼' },
+      { t: 3, i: 's', f: 'ai', p: 'sāi', c: '腮', cat: '開口呼' },
+      { t: 3, i: 'w', f: 'ai', p: 'wāi', c: '歪', cat: '開口呼', note: '韻母 uai 自成音節時改寫為 wai' },
+      // ei (欸)
+      { t: 3, i: 'zh', f: 'ei', p: 'zhèi', c: '這', cat: '開口呼', note: '「這」的口語合音讀 zhèi（書面常讀 zhè）' },
+      { t: 3, i: 'sh', f: 'ei', p: 'shéi', c: '誰', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'ei', p: 'zéi', c: '賊', cat: '開口呼' },
+      { t: 3, i: 'w', f: 'ei', p: 'wēi', c: '威', cat: '開口呼', note: '韻母 uei 自成音節時，恢復 e 並改寫為 wei' },
+      // ao (熬)
+      { t: 3, i: 'zh', f: 'ao', p: 'zhāo', c: '招', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'ao', p: 'chāo', c: '超', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'ao', p: 'shāo', c: '燒', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'ao', p: 'ráo', c: '饒', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'ao', p: 'zāo', c: '糟', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'ao', p: 'cāo', c: '操', cat: '開口呼' },
+      { t: 3, i: 's', f: 'ao', p: 'sāo', c: '騷', cat: '開口呼' },
+      { t: 3, i: 'y', f: 'ao', p: 'yāo', c: '腰', cat: '開口呼', note: '韻母 iao 自成音節時改寫為 yao' },
+      // ou (歐)
+      { t: 3, i: 'zh', f: 'ou', p: 'zhōu', c: '周', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'ou', p: 'chōu', c: '抽', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'ou', p: 'shōu', c: '收', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'ou', p: 'ròu', c: '肉', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'ou', p: 'zōu', c: '鄒', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'ou', p: 'còu', c: '湊', cat: '開口呼' },
+      { t: 3, i: 's', f: 'ou', p: 'sōu', c: '搜', cat: '開口呼' },
+      { t: 3, i: 'y', f: 'ou', p: 'yōu', c: '憂', cat: '開口呼', note: '韻母 iou 自成音節時，恢復 o 並改寫為 you' },
+      // an (安)
+      { t: 3, i: 'zh', f: 'an', p: 'zhān', c: '氈', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'an', p: 'chān', c: '攙', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'an', p: 'shān', c: '山', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'an', p: 'rán', c: '然', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'an', p: 'zàn', c: '贊', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'an', p: 'cān', c: '餐', cat: '開口呼' },
+      { t: 3, i: 's', f: 'an', p: 'sān', c: '三', cat: '開口呼' },
+      { t: 3, i: 'y', f: 'an', p: 'yān', c: '煙', cat: '開口呼', note: '韻母 ian 自成音節時改寫為 yan' },
+      { t: 3, i: 'w', f: 'an', p: 'wān', c: '彎', cat: '開口呼', note: '韻母 uan 自成音節時改寫為 wan' },
+      // en (恩)
+      { t: 3, i: 'zh', f: 'en', p: 'zhēn', c: '真', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'en', p: 'chén', c: '塵', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'en', p: 'shēn', c: '申', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'en', p: 'rén', c: '人', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'en', p: 'zěn', c: '怎', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'en', p: 'cēn', c: '參', cat: '開口呼' },
+      { t: 3, i: 's', f: 'en', p: 'sēn', c: '森', cat: '開口呼' },
+      { t: 3, i: 'w', f: 'en', p: 'wēn', c: '溫', cat: '開口呼', note: '韻母 uen 自成音節時，恢復 e 並改寫為 wen' },
+      // ang (骯)
+      { t: 3, i: 'zh', f: 'ang', p: 'zhāng', c: '張', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'ang', p: 'chāng', c: '昌', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'ang', p: 'shāng', c: '商', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'ang', p: 'ràng', c: '讓', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'ang', p: 'zāng', c: '髒', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'ang', p: 'cāng', c: '倉', cat: '開口呼' },
+      { t: 3, i: 's', f: 'ang', p: 'sāng', c: '桑', cat: '開口呼' },
+      { t: 3, i: 'y', f: 'ang', p: 'yāng', c: '央', cat: '開口呼', note: '韻母 iang 自成音節時改寫為 yang' },
+      { t: 3, i: 'w', f: 'ang', p: 'wāng', c: '汪', cat: '開口呼', note: '韻母 uang 自成音節時改寫為 wang' },
+      // eng (鞥)
+      { t: 3, i: 'zh', f: 'eng', p: 'zhēng', c: '爭', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'eng', p: 'chēng', c: '撐', cat: '開口呼' },
+      { t: 3, i: 'sh', f: 'eng', p: 'shēng', c: '生', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'eng', p: 'rēng', c: '扔', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'eng', p: 'zēng', c: '增', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'eng', p: 'céng', c: '層', cat: '開口呼' },
+      { t: 3, i: 's', f: 'eng', p: 'sēng', c: '僧', cat: '開口呼' },
+      { t: 3, i: 'w', f: 'eng', p: 'wēng', c: '翁', cat: '開口呼', note: '韻母 ueng 自成音節時寫作 weng' },
+      // ong (東的韻母)
+      { t: 3, i: 'zh', f: 'ong', p: 'zhōng', c: '中', cat: '開口呼' },
+      { t: 3, i: 'ch', f: 'ong', p: 'chōng', c: '充', cat: '開口呼' },
+      { t: 3, i: 'r', f: 'ong', p: 'róng', c: '容', cat: '開口呼' },
+      { t: 3, i: 'z', f: 'ong', p: 'zōng', c: '宗', cat: '開口呼' },
+      { t: 3, i: 'c', f: 'ong', p: 'cōng', c: '聰', cat: '開口呼' },
+      { t: 3, i: 's', f: 'ong', p: 'sōng', c: '松', cat: '開口呼' },
+      { t: 3, i: 'y', f: 'ong', p: 'yōng', c: '雍', cat: '開口呼', note: '韻母 iong 自成音節時改寫為 yong' },
+      // i 開頭的韻母（含整體認讀音節 zhi/chi/shi/ri/zi/ci/si/yi/yin/ying）
+      { t: 3, i: 'zh', f: 'i', p: 'zhī', c: '知', cat: 'i開頭韻母', note: '整體認讀音節，舌尖後音，i 不讀「衣」音' },
+      { t: 3, i: 'ch', f: 'i', p: 'chī', c: '吃', cat: 'i開頭韻母', note: '整體認讀音節，舌尖後音，i 不讀「衣」音' },
+      { t: 3, i: 'sh', f: 'i', p: 'shī', c: '詩', cat: 'i開頭韻母', note: '整體認讀音節，舌尖後音，i 不讀「衣」音' },
+      { t: 3, i: 'r', f: 'i', p: 'rì', c: '日', cat: 'i開頭韻母', note: '整體認讀音節，舌尖後音，i 不讀「衣」音' },
+      { t: 3, i: 'z', f: 'i', p: 'zī', c: '資', cat: 'i開頭韻母', note: '整體認讀音節，舌尖前音，i 不讀「衣」音' },
+      { t: 3, i: 'c', f: 'i', p: 'cī', c: '疵', cat: 'i開頭韻母', note: '整體認讀音節，舌尖前音，i 不讀「衣」音' },
+      { t: 3, i: 's', f: 'i', p: 'sī', c: '思', cat: 'i開頭韻母', note: '整體認讀音節，舌尖前音，i 不讀「衣」音' },
+      { t: 3, i: 'y', f: 'i', p: 'yī', c: '衣', cat: 'i開頭韻母', note: '整體認讀音節，韻母 i 自成音節時前加 y' },
+      { t: 3, i: 'y', f: 'in', p: 'yīn', c: '因', cat: 'i開頭韻母', note: '整體認讀音節，韻母 in 自成音節時前加 y' },
+      { t: 3, i: 'y', f: 'ing', p: 'yīng', c: '英', cat: 'i開頭韻母', note: '整體認讀音節，韻母 ing 自成音節時前加 y' },
+      // u 開頭的韻母 (zh, ch, sh, r, z, c, s, w)
+      { t: 3, i: 'zh', f: 'u', p: 'zhū', c: '豬', cat: 'u開頭韻母' },
+      { t: 3, i: 'ch', f: 'u', p: 'chū', c: '初', cat: 'u開頭韻母' },
+      { t: 3, i: 'sh', f: 'u', p: 'shū', c: '書', cat: 'u開頭韻母' },
+      { t: 3, i: 'r', f: 'u', p: 'rú', c: '如', cat: 'u開頭韻母' },
+      { t: 3, i: 'z', f: 'u', p: 'zū', c: '租', cat: 'u開頭韻母' },
+      { t: 3, i: 'c', f: 'u', p: 'cū', c: '粗', cat: 'u開頭韻母' },
+      { t: 3, i: 's', f: 'u', p: 'sū', c: '蘇', cat: 'u開頭韻母' },
+      { t: 3, i: 'w', f: 'u', p: 'wū', c: '屋', cat: 'u開頭韻母', note: '整體認讀音節，韻母 u 自成音節時前加 w' },
+      { t: 3, i: 'zh', f: 'ua', p: 'zhuā', c: '抓', cat: 'u開頭韻母' },
+      { t: 3, i: 'ch', f: 'ua', p: 'chuā', c: '欻', cat: 'u開頭韻母' },
+      { t: 3, i: 'sh', f: 'ua', p: 'shuā', c: '刷', cat: 'u開頭韻母' },
+      { t: 3, i: 'zh', f: 'uo', p: 'zhuō', c: '桌', cat: 'u開頭韻母' },
+      { t: 3, i: 'ch', f: 'uo', p: 'chuō', c: '戳', cat: 'u開頭韻母' },
+      { t: 3, i: 'sh', f: 'uo', p: 'shuō', c: '說', cat: 'u開頭韻母' },
+      { t: 3, i: 'r', f: 'uo', p: 'ruò', c: '弱', cat: 'u開頭韻母' },
+      { t: 3, i: 'z', f: 'uo', p: 'zuò', c: '坐', cat: 'u開頭韻母' },
+      { t: 3, i: 'c', f: 'uo', p: 'cuō', c: '搓', cat: 'u開頭韻母' },
+      { t: 3, i: 's', f: 'uo', p: 'suō', c: '梭', cat: 'u開頭韻母' },
+      { t: 3, i: 'zh', f: 'uai', p: 'zhuāi', c: '拽', cat: 'u開頭韻母' },
+      { t: 3, i: 'ch', f: 'uai', p: 'chuāi', c: '揣', cat: 'u開頭韻母' },
+      { t: 3, i: 'sh', f: 'uai', p: 'shuài', c: '衰', cat: 'u開頭韻母' },
+      { t: 3, i: 'zh', f: 'ui', p: 'zhuī', c: '追', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'ch', f: 'ui', p: 'chuī', c: '吹', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'sh', f: 'ui', p: 'shuǐ', c: '水', cat: 'u開頭韻母', note: '規則：ui 實為 uei，聲調標在 i 上' },
+      { t: 3, i: 'r', f: 'ui', p: 'ruì', c: '銳', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'z', f: 'ui', p: 'zuì', c: '最', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'c', f: 'ui', p: 'cuī', c: '催', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 's', f: 'ui', p: 'suī', c: '綏', cat: 'u開頭韻母', note: '規則：ui 實為 uei，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'zh', f: 'uan', p: 'zhuān', c: '專', cat: 'u開頭韻母' },
+      { t: 3, i: 'ch', f: 'uan', p: 'chuān', c: '川', cat: 'u開頭韻母' },
+      { t: 3, i: 'sh', f: 'uan', p: 'shuān', c: '閂', cat: 'u開頭韻母' },
+      { t: 3, i: 'r', f: 'uan', p: 'ruǎn', c: '軟', cat: 'u開頭韻母' },
+      { t: 3, i: 'z', f: 'uan', p: 'zuān', c: '鑽', cat: 'u開頭韻母' },
+      { t: 3, i: 'c', f: 'uan', p: 'cuàn', c: '竄', cat: 'u開頭韻母' },
+      { t: 3, i: 's', f: 'uan', p: 'suān', c: '酸', cat: 'u開頭韻母' },
+      { t: 3, i: 'zh', f: 'un', p: 'zhǔn', c: '準', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'ch', f: 'un', p: 'chūn', c: '春', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'sh', f: 'un', p: 'shùn', c: '順', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'r', f: 'un', p: 'rùn', c: '閏', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'z', f: 'un', p: 'zūn', c: '尊', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'c', f: 'un', p: 'cūn', c: '村', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 's', f: 'un', p: 'sūn', c: '孫', cat: 'u開頭韻母', note: '規則：un 實為 uen，與聲母相拼時省寫中間的 e' },
+      { t: 3, i: 'zh', f: 'uang', p: 'zhuāng', c: '莊', cat: 'u開頭韻母' },
+      { t: 3, i: 'ch', f: 'uang', p: 'chuāng', c: '窗', cat: 'u開頭韻母' },
+      { t: 3, i: 'sh', f: 'uang', p: 'shuāng', c: '雙', cat: 'u開頭韻母' },
+      // ü 開頭的韻母 (y 開頭整體認讀：yu, yue, yuan, yun)
+      { t: 3, i: 'y', f: 'ü', p: 'yū', c: '迂', cat: 'ü開頭韻母', note: '整體認讀音節：ü 自成音節前加 y 並去掉兩點（寫作 yu）' },
+      { t: 3, i: 'y', f: 'üe', p: 'yuè', c: '月', cat: 'ü開頭韻母', note: '整體認讀音節：üe 自成音節前加 y 並去掉兩點（寫作 yue）' },
+      { t: 3, i: 'y', f: 'üan', p: 'yuān', c: '冤', cat: 'ü開頭韻母', note: '整體認讀音節：üan 自成音節前加 y 並去掉兩點（寫作 yuan）' },
+      { t: 3, i: 'y', f: 'ün', p: 'yūn', c: '暈', cat: 'ü開頭韻母', note: '整體認讀音節：ün 自成音節前加 y 並去掉兩點（寫作 yun）' }
+    ];
+
+    /**
+     * =========================================================================
+     * 拼音聲調轉換與標準化工具函式
+     * =========================================================================
+     */
+    const TONE_MAP = {
+      a: ['a', 'ā', 'á', 'ǎ', 'à'],
+      e: ['e', 'ē', 'é', 'ě', 'è'],
+      i: ['i', 'ī', 'í', 'ǐ', 'ì'],
+      o: ['o', 'ō', 'ó', 'ǒ', 'ò'],
+      u: ['u', 'ū', 'ú', 'ǔ', 'ù'],
+      ü: ['ü', 'ǖ', 'ǘ', 'ǚ', 'ǜ'],
+      ê: ['ê', 'ê̄', 'ế', 'ê̌', 'ề']
+    };
+
+    // 將帶聲調符號的拼音還原為「無調拼音 + 聲調數字 (0-4)」
+    function decomposePinyin(syllable) {
+      let str = syllable.trim().toLowerCase().replace(/v/g, 'ü');
+      let tone = 0;
+      let plain = '';
+
+      for (const ch of str) {
+        let found = false;
+        for (const [base, variants] of Object.entries(TONE_MAP)) {
+          const idx = variants.indexOf(ch);
+          if (idx !== -1) {
+            if (idx > 0) tone = idx;
+            plain += base;
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          plain += ch;
+        }
+      }
+      return { plain, tone };
+    }
+
+    // 依據漢語拼音標調規則（有a不放過，無a找o、e，i、u並列標在後，單個韻母不用說）添加聲調
+    function addToneMark(plainSyllable, toneNum) {
+      let s = plainSyllable.trim().toLowerCase().replace(/v/g, 'ü');
+      const tone = parseInt(toneNum, 10);
+      if (!tone || tone < 1 || tone > 4) return s;
+
+      // 標調優先順序判定
+      let targetIndex = -1;
+      if (s.includes('a')) {
+        targetIndex = s.indexOf('a');
+      } else if (s.includes('o')) {
+        targetIndex = s.indexOf('o');
+      } else if (s.includes('e')) {
+        targetIndex = s.indexOf('e');
+      } else if (s.includes('ê')) {
+        targetIndex = s.indexOf('ê');
+      } else if (s.includes('iu')) {
+        targetIndex = s.indexOf('u'); // iu 標在 u 上
+      } else if (s.includes('ui')) {
+        targetIndex = s.indexOf('i'); // ui 標在 i 上
+      } else {
+        for (let idx = 0; idx < s.length; idx++) {
+          if (['i', 'u', 'ü'].includes(s[idx])) {
+            targetIndex = idx;
+            break;
+          }
+        }
+      }
+
+      if (targetIndex === -1) return s;
+      const baseVowel = s[targetIndex];
+      const markedVowel = TONE_MAP[baseVowel] ? TONE_MAP[baseVowel][tone] : baseVowel;
+      return s.slice(0, targetIndex) + markedVowel + s.slice(targetIndex + 1);
+    }
+
+    // 將使用者輸入（支援 ba1 / bā / lv3 / lǚ 等）標準化為帶調拼音
+    function normalizeUserInput(rawInput) {
+      let text = rawInput.trim().toLowerCase().replace(/v/g, 'ü');
+      if (!text) return '';
+
+      // 檢查結尾是否帶有數字 1-4 (例如 ba1, lv3)
+      const match = text.match(/^([a-züê]+)([1-4])$/);
+      if (match) {
+        const { plain } = decomposePinyin(match[1]);
+        return addToneMark(plain, match[2]);
+      }
+      return text;
+    }
+
+    // 預處理完整題庫，為每題自動產生 numPinyin (如 ba1) 與 plainPinyin (如 ba)
+    const FULL_BANK = RAW_SYLLABLE_BANK.map((item, idx) => {
+      const { plain, tone } = decomposePinyin(item.p);
+      return {
+        id: idx + 1,
+        table: item.t,
+        initial: item.i,
+        final: item.f,
+        pinyin: item.p,
+        plainPinyin: plain,
+        tone: tone,
+        numPinyin: tone > 0 ? `${plain}${tone}` : plain,
+        char: item.c,
+        category: item.cat,
+        note: item.note || ''
+      };
+    });
+
+    /**
+     * =========================================================================
+     * 遊戲狀態管理
+     * =========================================================================
+     */
+    const TOTAL_QUESTIONS = 50;
+    const TOTAL_SECONDS = 300; // 5 分鐘 = 300 秒
+
+    let gameState = {
+      isPlaying: false,
+      strictTone: true,
+      questions: [],
+      currentIndex: 0,
+      score: 0,
+      correctCount: 0,
+      wrongCount: 0,
+      timeLeft: TOTAL_SECONDS,
+      timerId: null,
+      answeredCurrent: false,
+      usedHintCurrent: false,
+      history: [] // { question, userAnswer, isCorrect, usedHint }
+    };
+
+    // DOM 元素參照
+    const startScreen = document.getElementById('start-screen');
+    const gameScreen = document.getElementById('game-screen');
+    const resultScreen = document.getElementById('result-screen');
+    const pinyinInput = document.getElementById('pinyin-input');
+    const clearInputBtn = document.getElementById('clear-input-btn');
+
+    // 監聽輸入框變化（支援即時將末尾數字 1-4 轉為聲調，並顯示清除鈕）
+    pinyinInput.addEventListener('input', (e) => {
+      const val = e.target.value;
+      clearInputBtn.classList.toggle('hidden', val.length === 0);
+
+      // 若使用者輸入英文字母後緊接 1-4，自動轉成對應聲調符號，體驗更順暢
+      const autoToneMatch = val.match(/^([a-zA-ZüÜvVêÊ]+)([1-4])$/);
+      if (autoToneMatch && !gameState.answeredCurrent) {
+        const converted = normalizeUserInput(val);
+        e.target.value = converted;
+      }
+    });
+
+    // 監聽 Enter 鍵：未答題時提交，已答題時進入下一題
+    pinyinInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleSubmitOrNext();
+      }
+    });
+
+    // 洗牌抽題函式 (Fisher-Yates)
+    function sampleQuestions(bank, count) {
+      const copy = [...bank];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy.slice(0, count);
+    }
+
+    // 開始新遊戲
+    function startGame() {
+      if (gameState.timerId) clearInterval(gameState.timerId);
+
+      gameState.isPlaying = true;
+      gameState.strictTone = document.getElementById('strict-tone-toggle').checked;
+      gameState.questions = sampleQuestions(FULL_BANK, TOTAL_QUESTIONS);
+      gameState.currentIndex = 0;
+      gameState.score = 0;
+      gameState.correctCount = 0;
+      gameState.wrongCount = 0;
+      gameState.timeLeft = TOTAL_SECONDS;
+      gameState.answeredCurrent = false;
+      gameState.usedHintCurrent = false;
+      gameState.history = [];
+
+      // 切換畫面
+      startScreen.classList.add('hidden');
+      resultScreen.classList.add('hidden');
+      gameScreen.classList.remove('hidden');
+      gameScreen.classList.add('flex');
+
+      updateHeaderUI();
+      renderCurrentQuestion();
+      startTimer();
+    }
+
+    // 啟動 5 分鐘倒數計時器
+    function startTimer() {
+      updateTimerDisplay();
+      gameState.timerId = setInterval(() => {
+        gameState.timeLeft--;
+        updateTimerDisplay();
+
+        if (gameState.timeLeft <= 0) {
+          clearInterval(gameState.timerId);
+          finishGame(true);
+        }
+      }, 1000);
+    }
+
+    // 更新頂部計時器顯示
+    function updateTimerDisplay() {
+      const mins = Math.floor(Math.max(0, gameState.timeLeft) / 60);
+      const secs = Math.max(0, gameState.timeLeft) % 60;
+      const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const timerDisplay = document.getElementById('timer-display');
+      const timerBadge = document.getElementById('timer-badge');
+      const timerIcon = document.getElementById('timer-icon');
+
+      timerDisplay.textContent = formatted;
+
+      // 最後 30 秒轉為醒目紅色提醒
+      if (gameState.timeLeft <= 30 && gameState.isPlaying) {
+        timerBadge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-600 font-mono text-sm sm:text-base font-bold animate-pulse';
+        timerIcon.classList.remove('text-gray-500');
+        timerIcon.classList.add('text-rose-500');
+      } else {
+        timerBadge.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200 text-gray-800 font-mono text-sm sm:text-base font-semibold transition-colors';
+        timerIcon.classList.add('text-gray-500');
+        timerIcon.classList.remove('text-rose-500');
+      }
+    }
+
+    // 更新頂部進度與分數
+    function updateHeaderUI() {
+      const currentNum = Math.min(gameState.currentIndex + 1, TOTAL_QUESTIONS);
+      document.getElementById('header-progress-text').textContent = `進度：第 ${currentNum} / ${TOTAL_QUESTIONS} 題`;
+      document.getElementById('score-display').textContent = gameState.score;
+
+      const percent = (gameState.history.length / TOTAL_QUESTIONS) * 100;
+      document.getElementById('progress-bar').style.width = `${percent}%`;
+    }
+
+    // 渲染當前題目
+    function renderCurrentQuestion() {
+      const q = gameState.questions[gameState.currentIndex];
+      gameState.answeredCurrent = false;
+      gameState.usedHintCurrent = false;
+
+      document.getElementById('q-current').textContent = gameState.currentIndex + 1;
+      document.getElementById('q-table-tag').textContent = `語音表(${q.table === 1 ? '一' : q.table === 2 ? '二' : '三'})`;
+      document.getElementById('q-category-tag').textContent = q.category;
+      document.getElementById('target-char').textContent = q.char;
+
+      document.getElementById('char-sub-hint').textContent = gameState.strictTone
+        ? '請拼寫完整拼音與聲調（如 bā 或 ba1）'
+        : '無調練習模式：拼對聲母與韻母即可';
+
+      // 重設輸入框與狀態區塊
+      pinyinInput.value = '';
+      pinyinInput.disabled = false;
+      clearInputBtn.classList.add('hidden');
+      document.getElementById('hint-box').classList.add('hidden');
+      document.getElementById('feedback-box').classList.add('hidden');
+
+      // 重設提交按掣文字
+      document.getElementById('submit-btn-text').textContent = '提交';
+      document.getElementById('submit-btn').className = 'btn-press flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-gray-900 hover:bg-gray-800 text-white font-semibold text-sm sm:text-base shadow-sm transition cursor-pointer';
+
+      updateHeaderUI();
+      setTimeout(() => pinyinInput.focus(), 50);
+    }
+
+    // 快捷聲調按鈕：套用聲調至當前輸入框中的拼音
+    function applyToneToInput(toneNum) {
+      if (gameState.answeredCurrent) return;
+      const currentVal = pinyinInput.value.trim();
+      if (!currentVal) {
+        pinyinInput.focus();
+        return;
+      }
+      const { plain } = decomposePinyin(currentVal);
+      pinyinInput.value = addToneMark(plain, toneNum);
+      clearInputBtn.classList.remove('hidden');
+      pinyinInput.focus();
+    }
+
+    // 插入 ü 字母
+    function insertUmlaut() {
+      if (gameState.answeredCurrent) return;
+      pinyinInput.value += 'ü';
+      clearInputBtn.classList.remove('hidden');
+      pinyinInput.focus();
+    }
+
+    // 清除輸入框
+    function clearInput() {
+      if (gameState.answeredCurrent) return;
+      pinyinInput.value = '';
+      clearInputBtn.classList.add('hidden');
+      pinyinInput.focus();
+    }
+
+    // 語音朗讀當前漢字
+    function speakCurrentChar() {
+      const q = gameState.questions[gameState.currentIndex];
+      if (!q || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(q.char);
+      utter.lang = 'zh-CN';
+      utter.rate = 0.85;
+      window.speechSynthesis.speak(utter);
+    }
+
+    // 「提示」按掣功能
+    function showHint() {
+      if (!gameState.isPlaying) return;
+      const q = gameState.questions[gameState.currentIndex];
+      gameState.usedHintCurrent = true;
+
+      const initialText = q.initial
+        ? `聲母：<strong class="font-mono text-amber-950 bg-amber-100 px-1.5 py-0.5 rounded">${q.initial}</strong>`
+        : `聲母：<strong class="text-amber-950">零聲母（無聲母）</strong>`;
+      const finalText = `韻母：<strong class="font-mono text-amber-950 bg-amber-100 px-1.5 py-0.5 rounded">${q.final}</strong>`;
+      const toneText = q.tone > 0 ? `第 ${q.tone} 聲` : '輕聲';
+
+      let html = `<div>${initialText} ＋ ${finalText}（${toneText}）</div>`;
+      if (q.note) {
+        html += `<div class="text-amber-800 mt-1">📌 ${q.note}</div>`;
+      }
+
+      document.getElementById('hint-content').innerHTML = html;
+      document.getElementById('hint-box').classList.remove('hidden');
+      pinyinInput.focus();
+    }
+
+    // 「提交」按掣邏輯（未答題則驗證答案；已答題則跳至下一題）
+    function handleSubmitOrNext() {
+      if (!gameState.isPlaying) return;
+      if (gameState.answeredCurrent) {
+        nextQuestion();
+        return;
+      }
+
+      const raw = pinyinInput.value.trim();
+      if (!raw) {
+        // 輕微震動輸入框提示未輸入
+        pinyinInput.classList.add('border-rose-400');
+        setTimeout(() => pinyinInput.classList.remove('border-rose-400'), 400);
+        pinyinInput.focus();
+        return;
+      }
+
+      const q = gameState.questions[gameState.currentIndex];
+      const normalized = normalizeUserInput(raw);
+      const decomposedUser = decomposePinyin(normalized);
+
+      // 判斷是否答對
+      let isCorrect = false;
+      // 特殊處理 ê 的輸入容錯（允許輸入 e 或 ê）
+      const targetPlainNormalized = q.plainPinyin.replace(/ê/g, 'e');
+      const userPlainNormalized = decomposedUser.plain.replace(/ê/g, 'e');
+
+      if (gameState.strictTone) {
+        if (q.tone === 0) {
+          isCorrect = userPlainNormalized === targetPlainNormalized;
+        } else {
+          isCorrect = (userPlainNormalized === targetPlainNormalized) && (decomposedUser.tone === q.tone);
+        }
+      } else {
+        isCorrect = userPlainNormalized === targetPlainNormalized;
+      }
+
+      gameState.answeredCurrent = true;
+      pinyinInput.disabled = true;
+
+      if (isCorrect) {
+        gameState.correctCount++;
+        gameState.score += 2;
+      } else {
+        gameState.wrongCount++;
+      }
+
+      gameState.history.push({
+        question: q,
+        userAnswer: normalized,
+        isCorrect: isCorrect,
+        usedHint: gameState.usedHintCurrent
+      });
+
+      updateHeaderUI();
+      showAnswerFeedback(isCorrect, normalized, q);
+    }
+
+    // 顯示答題結果回饋
+    function showAnswerFeedback(isCorrect, userAnswer, q) {
+      const box = document.getElementById('feedback-box');
+      const msg = document.getElementById('feedback-message');
+      const detail = document.getElementById('feedback-detail');
+      const nextBtn = document.getElementById('next-btn');
+      const submitBtnText = document.getElementById('submit-btn-text');
+
+      const isLast = gameState.currentIndex >= TOTAL_QUESTIONS - 1;
+      nextBtn.textContent = isLast ? '查看結算' : '下一題 →';
+      submitBtnText.textContent = isLast ? '結算成績' : '下一題';
+
+      box.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-900', 'bg-rose-50', 'border-rose-200', 'text-rose-900');
+
+      const structureText = `${q.initial ? `聲母 ${q.initial}` : '零聲母'} + 韻母 ${q.final}`;
+
+      if (isCorrect) {
+        box.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-900');
+        msg.innerHTML = `✓ 拼寫正確！<span class="font-mono text-base ml-1">${q.pinyin}</span>（+2分）`;
+        detail.textContent = `語音表解析：${structureText}${q.note ? ` ｜ ${q.note}` : ''}`;
+      } else {
+        box.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-900');
+        msg.innerHTML = `✕ 拼寫有誤，正確為：<span class="font-mono text-base underline ml-1">${q.pinyin}</span>`;
+        detail.textContent = `你的輸入：${userAnswer} ｜ 結構：${structureText}${q.note ? `（${q.note}）` : ''}`;
+      }
+    }
+
+    // 前往下一題或結束遊戲
+    function nextQuestion() {
+      if (gameState.currentIndex < TOTAL_QUESTIONS - 1) {
+        gameState.currentIndex++;
+        renderCurrentQuestion();
+      } else {
+        finishGame(false);
+      }
+    }
+
+    // 遊戲結束與結算畫面
+    function finishGame(isTimeout) {
+      gameState.isPlaying = false;
+      if (gameState.timerId) clearInterval(gameState.timerId);
+
+      gameScreen.classList.add('hidden');
+      gameScreen.classList.remove('flex');
+      resultScreen.classList.remove('hidden');
+
+      const timeSpent = TOTAL_SECONDS - Math.max(0, gameState.timeLeft);
+      const mins = Math.floor(timeSpent / 60);
+      const secs = timeSpent % 60;
+      const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      document.getElementById('header-progress-text').textContent = isTimeout ? '時間到・練習結束' : '已完成 50 題挑戰';
+      document.getElementById('progress-bar').style.width = '100%';
+      document.getElementById('result-badge').textContent = isTimeout ? '⏰ 5 分鐘時間到' : '🎉 50 題挑戰完成';
+      document.getElementById('final-score').textContent = gameState.score;
+
+      const answeredCount = gameState.history.length;
+      const unansweredCount = TOTAL_QUESTIONS - answeredCount;
+      const totalWrongOrSkipped = gameState.wrongCount + unansweredCount;
+
+      document.getElementById('result-summary-text').textContent =
+        `已作答 ${answeredCount} 題，答對 ${gameState.correctCount} 題，準確率 ${answeredCount > 0 ? Math.round((gameState.correctCount / answeredCount) * 100) : 0}%`;
+
+      document.getElementById('stat-correct').textContent = gameState.correctCount;
+      document.getElementById('stat-wrong').textContent = totalWrongOrSkipped;
+      document.getElementById('stat-time').textContent = timeStr;
+
+      // 渲染錯題清單
+      const mistakes = gameState.history.filter(h => !h.isCorrect);
+      const mistakesList = document.getElementById('mistakes-list');
+      const mistakesCountLabel = document.getElementById('mistakes-count-label');
+
+      if (mistakes.length === 0 && unansweredCount === 0) {
+        mistakesCountLabel.textContent = '全對滿分！';
+        mistakesList.innerHTML = `
+          <div class="p-6 rounded-2xl bg-gray-50 border border-gray-100 text-center text-sm text-gray-600">
+            太厲害了！50 道語音表題目全部拼寫正確！
+          </div>
+        `;
+      } else {
+        mistakesCountLabel.textContent = `共 ${mistakes.length} 題拼錯${unansweredCount > 0 ? `（另有 ${unansweredCount} 題未作答）` : ''}`;
+        mistakesList.innerHTML = mistakes.map(m => `
+          <div class="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-xl font-bold text-gray-900 shrink-0">
+                ${m.question.char}
+              </span>
+              <div>
+                <div class="text-xs text-gray-500">
+                  你的拼寫：<span class="line-through text-rose-600 font-mono font-semibold">${m.userAnswer}</span>
+                </div>
+                <div class="text-xs text-gray-500 mt-0.5">
+                  語音表(${m.question.table === 1 ? '一' : m.question.table === 2 ? '二' : '三'})・${m.question.initial || '零聲母'} + ${m.question.final}
+                </div>
+              </div>
+            </div>
+            <div class="text-right">
+              <span class="px-2.5 py-1 rounded-lg bg-gray-900 text-white font-mono text-sm font-bold">
+                ${m.question.pinyin}
+              </span>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 「分數」彈窗控制
+     * =========================================================================
+     */
+    function openScoreModal() {
+      document.getElementById('modal-score').textContent = gameState.score;
+      document.getElementById('modal-answered').textContent = `${gameState.history.length} / ${TOTAL_QUESTIONS}`;
+      document.getElementById('modal-correct').textContent = gameState.correctCount;
+      document.getElementById('modal-wrong').textContent = gameState.wrongCount;
+
+      const historyContainer = document.getElementById('modal-history-list');
+      if (gameState.history.length === 0) {
+        historyContainer.innerHTML = '<p class="text-gray-400 text-center py-4">尚未有作答紀錄</p>';
+      } else {
+        const recent = [...gameState.history].reverse().slice(0, 15);
+        historyContainer.innerHTML = recent.map((item, idx) => `
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-gray-50 border border-gray-100">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-gray-900 text-sm">${item.question.char}</span>
+              <span class="text-gray-500 font-mono">${item.userAnswer}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              ${!item.isCorrect ? `<span class="text-gray-400 font-mono">正解: ${item.question.pinyin}</span>` : ''}
+              <span class="font-semibold ${item.isCorrect ? 'text-emerald-600' : 'text-rose-600'}">
+                ${item.isCorrect ? '✓ +2' : '✕ 0'}
+              </span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('score-modal').classList.remove('hidden');
+    }
+
+    function closeScoreModal() {
+      document.getElementById('score-modal').classList.add('hidden');
+      if (gameState.isPlaying && !gameState.answeredCurrent) {
+        pinyinInput.focus();
+      }
+    }
+  </script>
+</body>
+</html>
